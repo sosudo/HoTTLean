@@ -3,7 +3,6 @@ import HoTTLean.Model.Unstructured.UHom
 
 import HoTTLean.ForMathlib
 
--- Part membership simplification must unfold dependent context projections.
 macro "simp_part" loc:(Lean.Parser.Tactic.location)? : tactic =>
   `(tactic| set_option backward.isDefEq.respectTransparency false in
     simp only [
@@ -22,7 +21,7 @@ namespace Model.UnstructuredUniverse
 
 open SynthLean
 
-variable {𝒞 : Type u} [Category.{v} 𝒞] (M : UnstructuredUniverse 𝒞)
+variable {𝒞 : Type u} [Category 𝒞] (M : UnstructuredUniverse 𝒞)
 variable [ChosenTerminal 𝒞]
 
 open ChosenTerminal
@@ -58,7 +57,7 @@ where `Γ` is a prefix of `Γ'`.
 It witnesses a sequence of context extension operations in `s`
 that built `Γ'` on top of `Γ`.
 We write `Γ ≤ Γ'`. -/
-inductive ExtSeq (s : UHomSeq 𝒞) (Γ : 𝒞) : 𝒞 → Type (max u v) where
+inductive ExtSeq (s : UHomSeq 𝒞) (Γ : 𝒞) : 𝒞 → Type u where
   | nil : s.ExtSeq Γ Γ
   | snoc {Γ'} {l : Nat} (d : s.ExtSeq Γ Γ') (llen : l < s.length + 1) (A : Γ' ⟶ s[l].Ty) :
     s.ExtSeq Γ (s[l].ext A)
@@ -211,7 +210,7 @@ i.e., one of the form `1.Aₙ₋₁.….A₀`,
 together with the extension sequence `[Aₙ₋₁ :: … :: A₀]`.
 
 This kind of object can be destructured. -/
-def CObj (s : UHomSeq 𝒞) : Type (max u v) := Σ Γ : 𝒞, s.ExtSeq (𝟭_ 𝒞) Γ
+def CObj (s : UHomSeq 𝒞) : Type u := Σ Γ : 𝒞, s.ExtSeq (𝟭_ 𝒞) Γ
 
 def nilCObj (s : UHomSeq 𝒞) : s.CObj :=
   ⟨𝟭_ 𝒞, .nil⟩
@@ -403,9 +402,8 @@ def ofCtx : Ctx χ → Part s.CObj
   | (A,l) :: Γ => do
     Part.assert (l < s.length + 1) fun llen => do
     let sΓ ← ofCtx Γ
-    -- Use the universe-polymorphic bind: contexts and homs may live at different levels.
-    (I.ofType sΓ l A).bind fun sA =>
-      return sΓ.snoc llen sA
+    let sA ← I.ofType sΓ l A
+    return sΓ.snoc llen sA
 
 @[simp]
 theorem mem_ofType_pi {Γ l i j A B} {llen : l < s.length + 1} {x} :
@@ -662,7 +660,6 @@ end CSb
 open UHomSeq PolymorphicSigma PolymorphicPi PolymorphicIdIntro PolymorphicIdElim
 variable (slen : univMax ≤ s.length)
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem mem_ofType_ofTerm_subst' {full}
     (IH : full = true → ∀ {Δ Γ l} (llen : l < s.length + 1) {sσ} (σ : I.CSb Δ Γ sσ false) {se e},
@@ -804,7 +801,6 @@ theorem mem_ofType_wk {e l l' hl} (hl' : l' < s.length + 1)
     (s[l'].disp X) ≫ se ∈ I.ofType (Γ.snoc hl' X) l (Expr.subst Expr.wk e) hl :=
   (I.mem_ofType_ofTerm_subst hl (.wk hl' X) rfl).1 H
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem mem_ofType_of_isClosed {e l} (e_cl : e.isClosed)
     (Γ : s.CObj) (hl : l < s.length + 1) {se} (se_mem : se ∈ I.ofType s.nilCObj l e hl) :
@@ -839,7 +835,6 @@ theorem mem_ofTerm_toSb {e l l' hl} (hl' : l' < s.length + 1)
 
 /-! ## Soundness of interpretation -/
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem tp_sound {Γ i A l} (H : Lookup Γ i A l) {sΓ} (hΓ : sΓ ∈ I.ofCtx Γ) :
     ∃ llen, ∃ sA ∈ sΓ.tp llen i, sA ∈ I.ofType sΓ l A llen := by
@@ -964,7 +959,6 @@ theorem WfTmIH.bvar {Γ A i l} (H : Lookup Γ i A l) : I.WfCtxIH Γ → I.WfTmIH
     have ⟨llen, _, h1, h2⟩ := I.var_sound H hΓ
     ⟨_, ‹_›, llen, _, h2, _, h1, rfl⟩
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem EqTmIH.lam {Γ A A' B t t' l l'} :
     I.EqTpIH Γ l A A' → I.EqTmIH ((A, l) :: Γ) l' B t t' →
@@ -1052,7 +1046,6 @@ theorem EqTmIH.refl_tm {Γ A t t' l} :
       ?_⟩
     simp; congr
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem EqTmIH.idRec {Γ A M M' t t' r r' u u' h h' l l'} :
     I.EqTmIH Γ l A t t' →
@@ -1084,8 +1077,7 @@ theorem EqTmIH.idRec {Γ A M M' t t' r r' u u' h h' l l'} :
   refine ⟨_, hΓ, _, _,
     (I.mem_ofType_ofTerm_subst _ (.snoc (.sub1 _ _ _ utp hu) _ _ _ ?_ hh) ?_).1 hM, _,
     I.mem_ofTerm_idRec.2 ⟨_, _, ht, _, ttp, B, ?b, _, hM, _, hr, ?a, _, hu, utp, _, hh, htp, rfl⟩,
-    I.mem_ofTerm_idRec.2
-      ⟨_, _, ht', _, ttp, B, ?b, _, hM', _, hr', ?a, _, hu', utp, _, hh', htp, rfl⟩,
+    I.mem_ofTerm_idRec.2 ⟨_, _, ht', _, ttp, B, ?b, _, hM', _, hr', ?a, _, hu', utp, _, hh', htp, rfl⟩,
     idRec_tp (I_eq := _) ..⟩
   · rw [htp, Beq, ← Id_comp]
     congr 1 <;> simp [sAeq]
@@ -1108,7 +1100,6 @@ theorem EqTmIH.code {Γ A A' l} (_ : l < univMax) :
       I.mem_ofTerm_code.2 ⟨_, rfl, _, hA', by simp⟩,
       s.code_tp ..⟩
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem EqTmIH.app_lam {Γ A B t u l l'} :
     I.WfTmIH ((A, l) :: Γ) l' B t → I.WfTmIH Γ l A u →
@@ -1145,7 +1136,6 @@ theorem EqTmIH.fst_snd_pair {Γ A B t u l l'} :
        ⟨_, hΓ, _, _, I.mem_ofType_toSb _ ht ttp hB, _,
         I.mem_ofTerm_snd.2 ⟨_, _, hA, _, hB, _, hp, tp, (snd_pair ..).symm⟩, hu, utp⟩⟩
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem EqTmIH.idRec_refl {Γ A M t r l l'} :
     I.WfTmIH Γ l A t →
@@ -1175,7 +1165,6 @@ theorem EqTmIH.idRec_refl {Γ A M t r l l'} :
     ⟨_, hΓ, _, _, sM, _, ir, hr, sr⟩
   simp [Beq, ← Id_comp, sAeq, ttp]
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem EqTmIH.lam_app {Γ A B f l l'} :
     I.WfTmIH Γ (max l l') (.pi l l' A B) f →
@@ -1200,7 +1189,6 @@ theorem EqTmIH.lam_app {Γ A B f l l'} :
       congr 1
       apply (s[l].disp_pullback _).hom_ext <;> simp
 
--- Unfold dependent context projections in this proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem EqTmIH.pair_fst_snd {Γ A B p l l'} :
     I.WfTmIH Γ (max l l') (Expr.sigma l l' A B) p →

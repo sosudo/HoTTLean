@@ -32,7 +32,7 @@ def tp' : AsSmall.{max u (v+1)} PGrpd.{v,v}
   AsSmall.down ⋙ PGrpd.forgetToGrpd ⋙ AsSmall.up
 
 theorem liftTm'_tp' : Cat.homOf liftTm'.{v,u} ≫ Cat.homOf tp'.{v+1, max u (v+2)} =
-    Cat.homOf tp'.{v, max u (v+2)} ≫ Cat.homOf liftTy'.{v,u} := rfl
+  Cat.homOf tp'.{v, max u (v+2)} ≫ Cat.homOf liftTy'.{v,u} := rfl
 
 /--
 The following square is a meta-theoretic pullback
@@ -93,8 +93,6 @@ theorem isPullback_liftTm'_in_Cat : IsPullback
     (Cat.homOf liftTy'.{v,max u (v+2)}) :=
   Cat.isPullback rfl isPullback_liftTm'
 
--- Core.map and the bundled groupoid definitions need the earlier elaboration transparency.
-set_option backward.isDefEq.respectTransparency false in
 /--
 The small universes form pullbacks
       Tm.{v} ------------ liftTm ---------> Tm.{v+1}
@@ -150,7 +148,7 @@ def isPullbackClassifierOfAsSmall :
     Functor.Groupoidal.forget (AsSmall.down ⋙ PGrpd.forgetToGrpd ⋙ AsSmall.up)
     (functorToAsSmallEquiv.symm A) :=
   Functor.IsPullback.Paste.ofRight
-    (by simp [functorToAsSmallEquiv, ← Functor.assoc]; rfl)
+    (by simp [functorToAsSmallEquiv, ← Functor.assoc, ← toPGrpd_forgetToGrpd]; rfl)
     (by rfl) isPullbackAsSmall
     (isPullbackClassifier A)
 
@@ -182,7 +180,6 @@ def isPullbackCoreAsSmall' :
     (PGrpd.forgetToGrpd) (Core.inclusion _ ⋙ AsSmall.down) :=
   Functor.IsPullback.Paste.horiz rfl rfl isPullbackCoreAsSmall isPullbackAsSmall
 
--- The classifier paste uses bundled groupoids and core functor conversions.
 set_option backward.isDefEq.respectTransparency false in
 /--
 ∫ toCo...iv A ----> coreAsSmall PGrpd
@@ -217,7 +214,6 @@ def isPullbackClassifierOfCoreAsSmall (A : Γ ⟶ Ty) :
     · rw [U.var, ← toCoreAsSmallEquiv_symm_apply_comp_left,
         ← toCoreAsSmallEquiv_symm_apply_comp_right, toPGrpd_forgetToGrpd])
 
--- Unfold bundled groupoid morphisms when transferring the classifier square.
 set_option backward.isDefEq.respectTransparency false in
 /--
   The following square is a pullback in `Ctx`

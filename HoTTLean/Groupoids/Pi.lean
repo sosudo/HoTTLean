@@ -35,7 +35,6 @@ def IsSection : ObjectProperty (A ⥤ B) := fun s => s ⋙ F = Functor.id A
 def IsOverId : MorphismProperty ((IsSection F).FullSubcategory) :=
   fun s t α => Functor.whiskerRight α.hom F = eqToHom s.property ≫ 𝟙 (𝟭 A) ≫ eqToHom t.property.symm
 
--- Let transport simplification unfold the section predicate in proof types.
 set_option backward.isDefEq.respectTransparency false in
 instance : (IsOverId F).IsMultiplicative where
   id_mem := by
@@ -60,12 +59,12 @@ instance {A B : Type*} [Category A] [Groupoid B] (F : B ⥤ A) :
     IsGroupoid ((IsSection F).FullSubcategory) :=
   InducedCategory.isGroupoid (A ⥤ B) (ObjectProperty.ι _).obj
 
--- Let transport simplification unfold the section predicate in proof types.
 set_option backward.isDefEq.respectTransparency false in
 instance {A B : Type*} [Category A] [Groupoid B] (F : B ⥤ A) :
     IsGroupoid (Section F) where
   all_isIso {x y} f := {
-    out := ⟨⟨ CategoryTheory.inv f.1, by
+    out := ⟨⟨ CategoryTheory.inv f.1,
+      by
         simp only [IsOverId, Category.id_comp, eqToHom_trans, Set.mem_ofPred_eq]
         change Functor.whiskerRight ((ObjectProperty.ι (IsSection F)).map (inv f.1)) F = _
         rw [Functor.map_inv, ← Functor.inv_whiskerRight]
@@ -258,7 +257,6 @@ theorem whiskerLeft_twice' {A B C D : Type*} [Category A] [Category B] [Category
     whiskerLeft (F ⋙ G) α :=
   rfl
 
--- The proof unfolds bundled groupoid coercions during dependent rewriting.
 set_option backward.isDefEq.respectTransparency false in
 lemma conjugatingObjNatTransEquiv'_comp' {x y z : Γ} (f1 : x ⟶ y) (f2 : y ⟶ z)
     (S0 : (A.obj x) ⥤ (B.obj x))
@@ -304,7 +302,6 @@ def conjugatingObjNatTransEquiv₁ {x y : Γ} (f : x ⟶ y) (S) (T) :
     (S ⋙ B.map f ≅ A.map f ⋙ T) := (conjugatingObjNatTransEquiv' A B f S T).trans
     (Groupoid.isoEquivHom (S ⋙ B.map f) (A.map f ⋙ T)).symm
 
--- Dependent rewriting unfolds bundled groupoid coercions.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma conjugatingObjNatTransEquiv₁_id_inv {x : Γ} (S) (T)
@@ -315,10 +312,9 @@ lemma conjugatingObjNatTransEquiv₁_id_inv {x : Γ} (S) (T)
   erw [conjugatingObjNatTransEquiv'_id]
   simp [Groupoid.isoEquivHom]
 
--- Dependent rewriting unfolds bundled groupoid coercions.
 set_option backward.isDefEq.respectTransparency false in
 lemma conjugatingObjNatTransEquiv₁_comp_inv {x y z : Γ} (f1 : x ⟶ y) (f2 : y ⟶ z)
-    (S0 : (A.obj x) ⥤ (B.obj x))
+      (S0 : (A.obj x) ⥤ (B.obj x))
       (S1 : (A.obj y) ⥤ (B.obj y))
       (S2 : (A.obj z) ⥤ (B.obj z))
       (g01 : A.map (inv f1) ⋙ S0 ⋙ B.map f1 ⟶ S1)
@@ -332,7 +328,7 @@ lemma conjugatingObjNatTransEquiv₁_comp_inv {x y z : Γ} (f1 : x ⟶ y) (f2 : 
       whiskerLeft (A.map f1) (conjugatingObjNatTransEquiv₁ A B f2 S1 S2 g12).inv ≫
       whiskerRight ((conjugatingObjNatTransEquiv₁ A B f1 S0 S1 g01).inv) (B.map f2) ≫
       eqToHom (by simp [← Grpd.comp_eq_comp]) := by
-  simp only [conjugatingObjNatTransEquiv₁, Equiv.trans_apply]
+  dsimp [conjugatingObjNatTransEquiv₁]
   erw [conjugatingObjNatTransEquiv'_comp' A B f1 f2 S0 S1 S2 g01 g12 g02 h]
   simp [Groupoid.isoEquivHom]
   rfl
@@ -346,12 +342,12 @@ variable {Γ : Type u₂} [Groupoid.{v₂} Γ] {A : Γ ⥤ Grpd.{u₁,u₁}}
 
 def functorObj (x : Γ) : Grpd.{u₁,u₁} := Grpd.of (Section (φ.app x))
 
-theorem obj_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
+def obj_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
     {F : A ⟶ B} {F' : A' ⟶ B'} (hF : F ≍ F') (x : Section F) (x' : Section F')
     (hx : x.obj.obj ≍ x'.obj.obj) : x ≍ x' := by
   aesop
 
-theorem hom_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
+def hom_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
     {F : A ⟶ B} {F' : A' ⟶ B'} (hF : F ≍ F') {x y : Section F} {x' y' : Section F'}
     {f : x ⟶ y} {f' : x' ⟶ y'} (hx : x ≍ x')
     (hy : y ≍ y') (hf : f.1 ≍ f'.1) :
@@ -361,7 +357,7 @@ theorem hom_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u�
   apply MorphismProperty.WideSubcategory.hom_ext
   apply hf
 
-theorem hom_hext' {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
+def hom_hext' {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
     {F : A ⟶ B} {F' : A' ⟶ B'} (hF : F ≍ F') {x y : Section F} {x' y' : Section F'}
     {f : x ⟶ y} {f' : x' ⟶ y'} (hx : x ≍ x')
     (hy : y ≍ y') (hf : ∀ k k', k ≍ k' → f.1.hom.app k ≍ f'.1.hom.app k') :
@@ -378,7 +374,6 @@ section
 
 variable {x y : Γ} (f : x ⟶ y)
 
--- Allow the bundled groupoid projections to unfold when elaborating section maps.
 set_option backward.isDefEq.respectTransparency false in
 /-- The functorial action of `pi` on a morphism `f : x ⟶ y` in `Γ`
 is given by "conjugation".
@@ -446,11 +441,9 @@ lemma functor_comp {Δ : Type u₃} [Groupoid.{v₃} Δ] (σ : Δ ⥤ Γ) :
   · intro x
     rfl
   · intro x y f
-    -- The object equalities above are definitionally reflexive at full transparency.
     set_option backward.isDefEq.respectTransparency false in
-      simp [functor, functorMap]
+    simp [functor, functorMap]
 
--- Unfold bundled groupoid projections while elaborating this dependent equation.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma functor_map_map {s t} (α : s ⟶ t) : (((functor φ).map f).map α).1.hom =
@@ -471,7 +464,6 @@ variable (app : (x : Γ) → A.obj x ⥤ B.obj x)
     Functor.whiskerRight (naturality f).hom (B.map g)
     ≫ eqToHom (by simp [Functor.assoc]))
 
--- Cat 2-cell projections require bundled pseudofunctor coercions to unfold during rewriting.
 set_option backward.isDefEq.respectTransparency false in
 def strongTrans : (A ⋙ Grpd.forgetToCat).toPseudofunctor'.StrongTrans
     (B ⋙ Grpd.forgetToCat).toPseudofunctor' where
@@ -523,7 +515,6 @@ lemma strongTrans_comp_toStrongTrans'_self_aux (happ : ∀ x, app x ⋙ φ.app x
   erw [Functor.congr_obj (happ x)]
   simp
 
--- Unfold bundled groupoid projections in the Cat 2-cell equations.
 set_option backward.isDefEq.respectTransparency false in
 open CategoryTheory.Pseudofunctor.StrongTrans in
 lemma strongTrans_comp_toStrongTrans'_self (happ : ∀ x, app x ⋙ φ.app x = 𝟭 _)
@@ -562,7 +553,6 @@ lemma strongTrans_comp_toStrongTrans'_self (happ : ∀ x, app x ⋙ φ.app x = �
       Functor.leftUnitor_inv_app, Functor.rightUnitor_hom_app, Category.comp_id]
     rw! [hnaturality]
     dsimp only [Functor.comp_map, Grpd.forgetToCat, Functor.toCatHom, Functor.comp_obj]
-    -- Fix the category before simplifying the identity and transport maps.
     change (𝟙 _ ≫ eqToHom _ ≫ 𝟙 _ ≫ eqToHom _ ≫ 𝟙 _ ≫ eqToHom _ :
       _ ⟶ (A.map g).obj a) ≍
       (eqToHom _ ≫ 𝟙 _ : _ ⟶ (A.map g).obj a)
@@ -571,9 +561,9 @@ lemma strongTrans_comp_toStrongTrans'_self (happ : ∀ x, app x ⋙ φ.app x = �
     rfl
 
 def mapStrongTrans : ∫ A ⥤ ∫ B :=
-  (Functor.Grothendieck.toPseudofunctor'Iso _).hom ⋙
+  (Functor.Grothendieck.toPseudoFunctor'Iso _).hom ⋙
   Pseudofunctor.Grothendieck.map (strongTrans app naturality naturality_id naturality_comp) ⋙
-  (Functor.Grothendieck.toPseudofunctor'Iso _).inv
+  (Functor.Grothendieck.toPseudoFunctor'Iso _).inv
 
 @[simp]
 lemma mapStrongTrans_obj_base (x) :
@@ -597,7 +587,6 @@ lemma mapStrongTrans_map_fiber {x y} (f : x ⟶ y) :
     (naturality f.base).inv.app x.fiber ≫ (app y.base).map f.fiber :=
   rfl
 
--- The Grothendieck functor coercions require backward transparency for these rewrites.
 set_option backward.isDefEq.respectTransparency false in
 lemma mapStrongTrans_comp_map_self (happ : ∀ x, app x ⋙ φ.app x = 𝟭 _)
     (hnaturality : ∀ {x y} (f : x ⟶ y) (a : A.obj x),
@@ -623,13 +612,12 @@ section
 
 def sigma.fstNatTrans : sigma A B ⟶ A where
   app x := forget
-  naturality x y f := by rfl
+  naturality x y f:= by rfl
 
 @[simp]
 lemma sigma.fstNatTrans_app (x) : (fstNatTrans A B).app x = Functor.Groupoidal.forget :=
   rfl
 
--- The associator projections cross bundled groupoid coercions.
 set_option backward.isDefEq.respectTransparency false in
 lemma sigma.map_fstNatTrans_eq : map (fstNatTrans A B) = (assoc B).inv ⋙ forget := by
   apply Functor.Groupoidal.FunctorTo.hext
@@ -709,8 +697,8 @@ lemma comm_sq_of_comp_mono {C : Type*} [Category C]
     (hh : h ≫ mW = mX ≫ h')
     (hg : g ≫ mZ = mY ≫ g')
     (hi : i ≫ mZ = mW ≫ i')
-    [e : Mono mZ] :
-    f ≫ g = h ≫ i := by
+    [e : Mono mZ]
+    : f ≫ g = h ≫ i := by
   apply e.right_cancellation
   calc (f ≫ g) ≫ mZ
     _ = f ≫ mY ≫ g' := by aesop
@@ -730,7 +718,7 @@ theorem pi_comp : pi (σ ⋙ A) (pre A σ ⋙ B) = σ ⋙ pi A B := by
       apply sigma_naturality
     · rfl
     · intro x
-      simp only [Functor.comp_obj, sigma.fstNatTrans, Functor.whiskerLeft_app]
+      simp only [sigma_obj, Functor.comp_obj, sigma.fstNatTrans, Functor.whiskerLeft_app]
       congr 1
       rw [← Functor.assoc, ι_comp_pre]
 
@@ -765,26 +753,23 @@ def strongTrans.twoCell {x y : Γ} (g : x ⟶ y) :
     A.map (CategoryTheory.inv g) ⋙ strongTrans.app B s hs x ⋙ sigmaMap B g ⟶
   strongTrans.app B s hs y := (PGrpd.mapFiber' hs g).1.hom
 
--- The equality crosses the bundled groupoid coercion in functor composition.
 set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.twoCell_app_base_aux {x y : Γ} (g : x ⟶ y) (a) :
     base ((A.map (CategoryTheory.inv g) ⋙ app B s hs x ⋙ sigmaMap B g).obj a) =
     base ((app B s hs y).obj a) := by
-  simp only [Functor.map_inv, Functor.comp_obj, sigmaMap_obj_base, app_obj_base]
+  simp only [Functor.map_inv, sigma_obj, Functor.comp_obj, sigmaMap_obj_base, app_obj_base]
   simp [← Functor.comp_obj, ← Grpd.comp_eq_comp]
 
--- The bundled groupoid coercions in the whiskered component require backward unfolding.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.twoCell_app_base {x y : Γ} (g : x ⟶ y) (a) :
     ((strongTrans.twoCell B s hs g).app a).base = eqToHom (twoCell_app_base_aux ..) := by
   have := NatTrans.congr_app (PGrpd.mapFiber' hs g).2 a
-  simp only [sigma.fstNatTrans_app, Functor.comp_obj,
-    Functor.Groupoidal.forget_obj, IsOverId, Functor.whiskerRight_app, forget_map,
+  simp only [sigma_obj, sigma.fstNatTrans_app, pi_obj_α, Functor.comp_obj,
+    Functor.Groupoidal.forget_obj, IsOverId, Set.mem_ofPred_eq, Functor.whiskerRight_app, forget_map,
     Category.id_comp, eqToHom_trans, eqToHom_app] at this
   rw [twoCell, this]
 
--- Map the section transport through its typed inclusion into the functor category.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.twoCell_id (x) :
@@ -801,7 +786,6 @@ lemma strongTrans.pi_map_map {x y z} (f : x ⟶ y) (g : y ⟶ z) :
   Section.functor_map_map (A := A)
     (B := sigma A B) (sigma.fstNatTrans A B) g (PGrpd.mapFiber' hs f)
 
--- Use the same typed inclusion for the composite section transport.
 set_option backward.isDefEq.respectTransparency false in
 set_option maxHeartbeats 300000 in
 /--
@@ -833,7 +817,6 @@ def strongTrans.naturality {x y : Γ} (g : x ⟶ y) :
     A.map g ⋙ strongTrans.app B s hs y ≅ strongTrans.app B s hs x ⋙ sigmaMap B g :=
   ((conjugatingObjNatTransEquiv₁ _ _ _ _ _).toFun (twoCell B s hs g)).symm
 
--- Unfold the bundled groupoid functor coercions while elaborating this projection.
 set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.naturality_inv_app {x y} (f : x ⟶ y) (a) :
     (strongTrans.naturality B s hs f).inv.app a =
@@ -847,7 +830,6 @@ lemma strongTrans.naturality_inv_app {x y} (f : x ⟶ y) (a) :
     Functor.whiskerLeft_app]
   rfl
 
--- Bundled groupoid coercions must be unfolded when elaborating the base equation.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.naturality_inv_app_base {x y} (f : x ⟶ y) (a) :
@@ -855,7 +837,6 @@ lemma strongTrans.naturality_inv_app_base {x y} (f : x ⟶ y) (a) :
   rw [strongTrans.naturality_inv_app, comp_base, base_eqToHom]
   simp
 
--- Reduce bundled groupoid projections in the dependent fiber equation.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.naturality_inv_app_fiber {x y} (f : x ⟶ y) (a) :
@@ -878,14 +859,13 @@ lemma strongTrans.naturality_inv_app_fiber {x y} (f : x ⟶ y) (a) :
   rw! [strongTrans.naturality_inv_app, comp_fiber, fiber_eqToHom, eqToHom_map]
   simp
 
--- Bundled groupoid coercions need the legacy transparency for transport simplification.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.naturality_id_hom (x : Γ) :
     (strongTrans.naturality B s hs (𝟙 x)).hom = eqToHom (by simp) := by
   dsimp [strongTrans.naturality]
   erw [conjugatingObjNatTransEquiv₁_id_inv]
-  simp [eqToHom_trans, twoCell_id]
+  simp [sigma_obj, sigma_map, eqToHom_trans, twoCell_id]
 
 lemma inv_heq_inv {C : Type*} [Category C] {X Y : C} {X' Y' : C}
     (hX : X = X') (hY : Y = Y') {f : X ⟶ Y} {f' : X' ⟶ Y'} (hf : f ≍ f') [IsIso f] :
@@ -894,7 +874,6 @@ lemma inv_heq_inv {C : Type*} [Category C] {X Y : C} {X' Y' : C}
   subst hX hY hf
   rfl
 
--- Use local transparency to unfold the bundled groupoid coercions.
 set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.naturality_comp_hom {x y z : Γ} (g1 : x ⟶ y) (g2 : y ⟶ z) :
     (strongTrans.naturality B s hs (g1 ≫ g2)).hom =
@@ -918,7 +897,6 @@ lemma strongTrans.app_comp_fstNatTrans_app (x : Γ) :
     strongTrans.app B s hs x ⋙ (sigma.fstNatTrans A B).app x = 𝟭 ↑(A.obj x) := by
   simpa [strongTrans.app, IsSection] using (PGrpd.objFiber' hs x).obj.property
 
--- Unfold bundled groupoid coercions in the inverse-base projection.
 set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.app_map_naturality_hom_app {x y : Γ} (f : x ⟶ y) (a : (A.obj x)) :
     ((sigma.fstNatTrans A B).app y).map (((strongTrans.naturality B s hs) f).hom.app a) =
@@ -956,7 +934,6 @@ lemma mapStrongTrans_map_base {x y} (f : x ⟶ y) : ((mapStrongTrans B s hs).map
     f.base :=
   rfl
 
--- Unfold bundled groupoid coercions in the naturality projection.
 set_option backward.isDefEq.respectTransparency false in
 lemma mapStrongTrans_map_fiber {x y} (f : x ⟶ y) : ((mapStrongTrans B s hs).map f).fiber =
     eqToHom (by simp [← Functor.comp_obj]; simp [← Grpd.comp_eq_comp, mapStrongTrans_obj_fiber]) ≫
@@ -964,7 +941,6 @@ lemma mapStrongTrans_map_fiber {x y} (f : x ⟶ y) : ((mapStrongTrans B s hs).ma
     (strongTrans.app B s hs y.base).map f.fiber := by
   simp [mapStrongTrans, strongTrans.naturality_inv_app]
 
--- Unfold bundled groupoid coercions in the fiber base projection.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma mapStrongTrans_map_fiber_base {x y} (f : x ⟶ y) :
@@ -1011,7 +987,6 @@ lemma inversion_comp_forgetToGrpd : inversion B s hs ⋙ PGrpd.forgetToGrpd = B 
   simp [← Functor.assoc, mapStrongTrans_comp_map_fstNatTrans]
 
 -- NOTE: this is not as general as the `mapStrongTrans` simp lemmas
--- The groupoid coercions in the dependent fiber rewrites require backward unfolding.
 set_option backward.isDefEq.respectTransparency false in
 lemma mapStrongTrans_map_ι_map_fiber_fiber_heq {x : Γ} {a b : A.obj x} (h : a ⟶ b) :
     ((mapStrongTrans B s hs).map ((ι A x).map h)).fiber.fiber ≍
@@ -1022,12 +997,11 @@ lemma mapStrongTrans_map_ι_map_fiber_fiber_heq {x : Γ} {a b : A.obj x} (h : a 
   · simp
   · conv => left; right; rw [ι_map_fiber, Functor.map_comp, eqToHom_map]
     rw! (castMode := .all) [ι_obj_base]
-    simp only [mapStrongTrans_obj_base, ι_obj_base, ι_map_base, ι_obj_fiber,
+    simp only [mapStrongTrans_obj_base, ι_obj_base, ι_map_base, sigma_obj, ι_obj_fiber,
       Functor.comp_obj, strongTrans.twoCell_id, eqToHom_app, eqToHom_trans_assoc]
     apply HEq.trans (eqToHom_comp_heq ..)
     rfl
 
--- The dependent fiber comparisons require backward unfolding of groupoid coercions.
 set_option backward.isDefEq.respectTransparency false in
 lemma ι_comp_inversion {x} : ι A x ⋙ inversion B s hs =
     strongTrans.app B s hs x ⋙ toPGrpd (ι A x ⋙ B) := by
@@ -1036,13 +1010,13 @@ lemma ι_comp_inversion {x} : ι A x ⋙ inversion B s hs =
     erw [toPGrpd_forgetToGrpd, ← Functor.assoc, strongTrans.app_comp_fstNatTrans_app,
       Functor.id_comp]
   · intro a
-    simp only [Functor.comp_obj, inversion_obj_fiber, ι_obj_base,
+    simp only [Functor.comp_obj, inversion_obj_base, inversion_obj_fiber, ι_obj_base, sigma_obj,
       toPGrpd_obj_base, toPGrpd_obj_fiber, heq_eq_eq]
     rw! (castMode := .all) [mapStrongTrans_obj_fiber]
     simp
   · intro a b h
-    simp only [Functor.comp_obj, Functor.comp_map,
-       ι_obj_base, inversion_map_fiber, ι_map_base, toPGrpd_obj_base,
+    simp only [Functor.comp_obj, inversion_obj_base, Functor.comp_map, inversion_map_base,
+      inversion_obj_fiber, ι_obj_base, inversion_map_fiber, ι_map_base, sigma_obj, toPGrpd_obj_base,
       toPGrpd_map_base, toPGrpd_obj_fiber, toPGrpd_map_fiber, eqToHom_comp_heq_iff]
     apply mapStrongTrans_map_ι_map_fiber_fiber_heq
 
@@ -1092,7 +1066,6 @@ variable {x y : Γ} (f : x ⟶ y)
 
 open CategoryTheory.Functor
 
--- These local settings reconcile bundled groupoid coercions in the dependent fiber projections.
 set_option backward.isDefEq.respectTransparency false in
 def lamObjFiberObjCompSigMap.app (a : A.obj x) :
     (lamObjFiberObj A β x ⋙ sigmaMap (β ⋙ PGrpd.forgetToGrpd) f).obj a ⟶
@@ -1128,8 +1101,7 @@ lemma lamObjFiberObjCompSigMap.naturality {x y : Γ} (f : x ⟶ y) {a1 a2 : A.ob
         ≫ (β.map ((ιNatTrans f).app a2)).fiber ≍
         (β.map ((ι A y).map ((A.map f).map h))).base.map (β.map ((ιNatTrans f).app a1)).fiber
         ≫ (β.map ((ι A y).map ((A.map f).map h))).fiber := by
-      simpa [← heq_eq_eq, Grpd.forgetToCat, Functor.comp_obj] using
-        Grothendieck.Hom.congr β_ιNatTrans_naturality
+      simpa [← heq_eq_eq, Grpd.forgetToCat, Functor.comp_obj] using Grothendieck.Hom.congr β_ιNatTrans_naturality
     simp only [sigmaObj, Grpd.coe_of, comp_obj, sigmaMap_obj_base,
       Functor.comp_map, comp_base, sigmaMap_map_base, sigmaMap_obj_fiber, comp_fiber,
       sigmaMap_map_fiber, lamObjFiberObj_map_fiber, map_comp, eqToHom_map, app_fiber_eq,
@@ -1161,15 +1133,15 @@ lemma lamObjFiberObjCompSigMap.app_comp {x y z : Γ} (f : x ⟶ y) (g : y ⟶ z)
     ≫ (sigmaMap (β ⋙ PGrpd.forgetToGrpd) g).map (app A β f a)
     ≫ app A β g ((A.map f).obj a) ≫ eqToHom (by simp) := by
   fapply Hom.hext
-  · simp only [sigmaObj, Grpd.coe_of, comp_obj, sigmaMap_obj_base, app_base,
+  · simp only [Grpd.forgetToCat.eq_1, sigmaObj, Grpd.coe_of, comp_obj, sigmaMap_obj_base, app_base,
     comp_base, base_eqToHom, sigmaMap_map_base, map_id, lamObjFiberObj_obj_base, map_comp,
     Grpd.comp_eq_comp, eqToHom_naturality, Category.comp_id, eqToHom_trans, eqToHom_refl]
   · have : (β.map ((ιNatTrans (f ≫ g)).app a)) = β.map ((ιNatTrans f).app a)
       ≫ β.map ((ιNatTrans g).app ((A.map f).obj a))
       ≫ eqToHom (by simp) := by
       simp [ιNatTrans_comp_app]
-    simp only [sigmaObj, Grpd.coe_of, comp_obj, sigmaMap_obj_base, app,
-      Functor.comp_map, PGrpd.forgetToGrpd_map, sigmaMap_obj_fiber, homMk_base,
+    simp only [Grpd.forgetToCat.eq_1, sigmaObj, Grpd.coe_of, comp_obj, sigmaMap_obj_base, app,
+      Functor.comp_map, PGrpd.forgetToGrpd_map, sigmaMap_obj_fiber, Cat.of_α, id_eq, homMk_base,
       homMk_fiber, Grothendieck.Hom.congr this, Grothendieck.Hom.comp_base, Grpd.comp_eq_comp,
       Grothendieck.Hom.comp_fiber, eqToHom_refl, Functor.Grothendieck.fiber_eqToHom,
       Category.id_comp, eqToHom_trans_assoc, comp_base, sigmaMap_map_base, comp_fiber,
@@ -1259,7 +1231,6 @@ lemma whiskerLeftInvLamObjObjSigMap_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
     _ _ _ (sigmaMap (β ⋙ PGrpd.forgetToGrpd) f) (sigmaMap (β ⋙ PGrpd.forgetToGrpd) g)]
   simp only [Category.assoc, eqToHom_trans, Grpd.Functor.iso_hom, Grpd.Functor.iso_inv]
 
--- Unfold bundled groupoid coercions in the section transport proofs.
 set_option backward.isDefEq.respectTransparency false in
 def lamMapFiber :
     ((pi A (β ⋙ PGrpd.forgetToGrpd)).map f).obj (lamObjFiber A β x) ⟶ lamObjFiber A β y :=
@@ -1331,7 +1302,6 @@ lemma lam_comp_aux (x) :
     ι A (σ.obj x) ⋙ β ⋙ PGrpd.forgetToGrpd = ι (σ ⋙ A) x ⋙ pre A σ ⋙ β ⋙ PGrpd.forgetToGrpd := by
   simp [← Functor.assoc, ← ι_comp_pre]
 
--- Unfold bundled groupoid coercions when comparing the dependent section objects.
 set_option backward.isDefEq.respectTransparency false in
 lemma lamObjFiberObj_naturality (x) :
     lamObjFiberObj A β (σ.obj x) ≍ lamObjFiberObj (σ ⋙ A) (pre A σ ⋙ β) x := by
@@ -1350,12 +1320,11 @@ theorem lamObjFiber_naturality (x : Δ) : lamObjFiber A β (σ.obj x) ≍
   apply Section.obj_hext
   · simp [sigmaObj_naturality, Functor.assoc]
   · simp
-  · simp only [sigma.fstNatTrans_app, comp_obj]
+  · simp only [sigma_obj, sigma.fstNatTrans_app, comp_obj]
     apply naturality_forget_heq_forget
-  · simp only [sigma.fstNatTrans_app, lamObjFiber_obj_obj, comp_obj]
+  · simp only [sigma_obj, sigma.fstNatTrans_app, lamObjFiber_obj_obj, comp_obj]
     apply lamObjFiberObj_naturality
 
--- The fiber projection uses the same bundled groupoid coercions.
 set_option backward.isDefEq.respectTransparency false in
 lemma lamObjFiberObjCompSigMap.app_naturality {x y} (f : x ⟶ y) (a) :
     lamObjFiberObjCompSigMap.app A β (σ.map f) a ≍
@@ -1375,7 +1344,7 @@ lemma lamObjFiberObjCompSigMap_naturality {x y} (f : x ⟶ y) :
     lamObjFiberObjCompSigMap (σ ⋙ A) (pre A σ ⋙ β) f := by
   apply Grpd.NatTrans.hext
   any_goals apply Grpd.comp_hcongr
-  any_goals simp only [comp_obj, Functor.comp_map, heq_eq_eq]
+  any_goals simp only [comp_obj, Functor.comp_map, heq_eq_eq, eqToHom_refl]
   any_goals apply sigmaObj_naturality
   any_goals apply lamObjFiberObj_naturality
   · apply sigmaMap_naturality_heq
@@ -1396,7 +1365,6 @@ lemma whiskerLeftInvLamObjObjSigMap_naturality_heq {x y} (f : x ⟶ y) :
   · apply sigmaMap_naturality_heq
   · apply lamObjFiberObjCompSigMap_naturality
 
--- Match bundled groupoid projections in the section naturality proof.
 set_option backward.isDefEq.respectTransparency false in
 lemma lam_comp_map {x y} (f : x ⟶ y) :
     lamMapFiber A β (σ.map f) ≍ lamMapFiber (σ ⋙ A) (pre A σ ⋙ β) f := by
@@ -1405,7 +1373,7 @@ lemma lam_comp_map {x y} (f : x ⟶ y) :
   · simp
   · simp [Functor.assoc]
     apply naturality_forget_heq_forget
-  · simp only [sigma.fstNatTrans_app, comp_obj, Functor.assoc]
+  · simp only [sigma_obj, sigma.fstNatTrans_app, pi_obj_α, comp_obj, Functor.assoc]
     rw [Functor.congr_obj (Functor.congr_hom (pi_comp A (β ⋙ PGrpd.forgetToGrpd) σ) f)]
     simp only [comp_obj, Functor.comp_map, Grpd.comp_eq_comp, Grpd.eqToHom_obj,
       heq_cast_iff_heq, heq_eq_eq]
@@ -1455,7 +1423,6 @@ lemma strongTrans.app_lam_map_base {x y : ∫ A} (f : x ⟶ y) :
     f.fiber :=
   rfl
 
--- Match bundled groupoid coercions in the section projections.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.app_lam_map_fiber {x y : ∫ A} (f : x ⟶ y) :
@@ -1464,13 +1431,12 @@ lemma strongTrans.app_lam_map_fiber {x y : ∫ A} (f : x ⟶ y) :
     PGrpd.mapFiber (ι A y.base ⋙ β) (Hom.fiber f) := by
   simp [lam, app, PGrpd.objFiber]
 
--- Reduce bundled groupoid projections in the dependent lambda equation.
 set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.twoCell_lam_app {x y : ∫ A} (f : x ⟶ y) :
     ((strongTrans.twoCell (β ⋙ PGrpd.forgetToGrpd) (lam A β) (lam_comp_forgetToGrpd ..)
       (Hom.base f)).app ((A.map (Hom.base f)).obj x.fiber)) =
       homMk (eqToHom (by
-        simp only [Functor.map_inv, comp_obj, sigmaMap_obj_base, app_obj_base]
+        simp only [Functor.map_inv, sigma_obj, comp_obj, sigmaMap_obj_base, app_obj_base]
         simp [← Functor.comp_obj, ← Grpd.comp_eq_comp]))
         (eqToHom (by
         simp only [comp_obj, sigmaMap_obj_base,
@@ -1516,7 +1482,6 @@ lemma strongTrans.twoCell_lam_app {x y : ∫ A} (f : x ⟶ y) :
     exact (eqToHom_heq_id_cod _ _ _).symm
   · simp [lamObjFiberObjCompSigMap.app, eqToHom_comp_heq_iff]
 
--- Reduce bundled groupoid projections in the fiber projection.
 set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.twoCell_lam_app_fiber {x y : ∫ A} (f : x ⟶ y) :
     ((strongTrans.twoCell (β ⋙ PGrpd.forgetToGrpd) (lam A β) (lam_comp_forgetToGrpd ..)
@@ -1542,7 +1507,6 @@ lemma strongTrans.twoCell_lam_app_fiber {x y : ∫ A} (f : x ⟶ y) :
   rw! [twoCell_lam_app]
   simp
 
--- Match bundled groupoid coercions when projecting the composite fiber.
 set_option backward.isDefEq.respectTransparency false in
 lemma mapStrongTrans_map_lam_map_fiber_fiber_heq {x y} (f : x ⟶ y) :
     ((mapStrongTrans (β ⋙ PGrpd.forgetToGrpd) (lam A β)
@@ -1573,7 +1537,6 @@ lemma mapStrongTrans_map_lam_map_fiber_fiber_heq {x y} (f : x ⟶ y) :
   erw [Category.comp_id]
   rfl
 
--- Match bundled groupoid coercions in the dependent fiber projections.
 set_option backward.isDefEq.respectTransparency false in
 lemma inversion_lam : inversion (β ⋙ PGrpd.forgetToGrpd) (lam A β)
     (lam_comp_forgetToGrpd ..) = β := by
@@ -1591,13 +1554,12 @@ section
 
 variable (B : ∫ A ⥤ Grpd) (s : Γ ⥤ PGrpd) (hs : s ⋙ PGrpd.forgetToGrpd = pi A B)
 
--- Match bundled groupoid coercions in the dependent functor projections.
 set_option backward.isDefEq.respectTransparency false in
 lemma lamObjFiber_obj_obj_inversion_heq (x) :
     (lamObjFiber A (inversion B s hs) x).obj.obj ≍ strongTrans.app B s hs x := by
   dsimp only [lamObjFiber, lamObjFiberObj]
   rw! (castMode := .all) [pi.inversion_comp_forgetToGrpd B s hs]
-  simp [sec_eq_lift, heq_eq_eq]
+  simp [sec_eq_lift, Grpd.forgetToCat.eq_1, heq_eq_eq]
   symm
   apply Functor.IsPullback.lift_uniq
   · symm
@@ -1616,7 +1578,6 @@ lemma lamObjFiber_inversion_heq (x) :
   refine HEq.trans ?_ (PGrpd.objFiber'_heq hs)
   apply lamObjFiber_inversion_heq'
 
--- Match bundled groupoid coercions in the dependent functor projections.
 set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.twoCell_app_inversion {x y} (f : x ⟶ y) (a) :
     (strongTrans.twoCell B s hs f).app ((A.map f).obj ((A.map (CategoryTheory.inv f)).obj a)) =
@@ -1630,14 +1591,12 @@ lemma strongTrans.twoCell_app_inversion {x y} (f : x ⟶ y) (a) :
   simp
 
 lemma mapStrongTrans_obj_inversion_fiber {x y} (f : x ⟶ y) (a) :
-    ((mapStrongTrans B s hs).obj
-      ((A.map f ⋙ ι A y).obj ((A.map (CategoryTheory.inv f)).obj a))).fiber =
+    ((mapStrongTrans B s hs).obj ((A.map f ⋙ ι A y).obj ((A.map (CategoryTheory.inv f)).obj a))).fiber =
     (strongTrans.app B s hs y).obj a := by
-  simp only [Functor.comp_obj, mapStrongTrans_obj_base, ι_obj_base,
+  simp only [Functor.comp_obj, mapStrongTrans_obj_base, ι_obj_base, sigma_obj,
     mapStrongTrans_obj_fiber, ι_obj_fiber, Functor.map_inv]
   simp [← Functor.comp_obj, ← Grpd.comp_eq_comp]
 
--- Match bundled groupoid coercions in the dependent functor projections.
 set_option backward.isDefEq.respectTransparency false in
 lemma mapStrongTrans_map_inversion_fiber {x y} (f : x ⟶ y) (a) :
     ((mapStrongTrans B s hs).map ((ιNatTrans f).app ((A.map (CategoryTheory.inv f)).obj a))).fiber =
@@ -1651,28 +1610,28 @@ lemma mapStrongTrans_map_inversion_fiber {x y} (f : x ⟶ y) (a) :
   rw! (castMode := .all) [h]
   simp [mapStrongTrans_map_fiber B s hs, strongTrans.twoCell_app_inversion]
 
--- Match bundled groupoid coercions in the dependent fiber projections.
 set_option backward.isDefEq.respectTransparency false in
 lemma lamObjFiberObjCompSigMap_app_inversion {x y} (f : x ⟶ y) (a) :
     lamObjFiberObjCompSigMap.app A (inversion B s hs) f ((A.map (CategoryTheory.inv f)).obj a) ≍
     (strongTrans.twoCell B s hs f).app a := by
   have h := mapStrongTrans_map_inversion_fiber A B s hs f a
-  apply HEq.trans _ ((heq_of_eq h).trans (comp_eqToHom_heq ..))
+  simp [← heq_eq_eq] at h
+  apply HEq.trans _ h
   fapply Functor.Groupoidal.Hom.hext'
   · simp
-  · simp only [Functor.map_inv, Functor.comp_obj, mapStrongTrans_obj_base, ι_obj_base,
+  · simp only [Functor.map_inv, Functor.comp_obj, mapStrongTrans_obj_base, ι_obj_base, sigma_obj,
       mapStrongTrans_map_base, Functor.Groupoidal.ιNatTrans_app_base, sigma_map]
     apply Grpd.Functor.hcongr_obj
     · rw [inversion_comp_forgetToGrpd]
     · rw [inversion_comp_forgetToGrpd]
     · rw [inversion_comp_forgetToGrpd]
     · rw [Functor.map_inv]
-      simp only [mapStrongTrans_obj_fiber, ι_obj_base, ι_obj_fiber]
+      simp only [mapStrongTrans_obj_fiber, ι_obj_base, sigma_obj, ι_obj_fiber]
       apply Grpd.Functor.hcongr_obj rfl _ _ HEq.rfl
       · simp [inversion_comp_forgetToGrpd]
       · apply lamObjFiber_obj_obj_inversion_heq
   · simp only [Functor.map_inv, Functor.comp_obj, mapStrongTrans_obj_base, ι_obj_base,
-      mapStrongTrans_obj_fiber, ι_obj_fiber]
+      mapStrongTrans_obj_fiber, sigma_obj, ι_obj_fiber]
     apply Grpd.Functor.hcongr_obj
     · rfl
     · simp
@@ -1689,11 +1648,10 @@ lemma whiskerLeftInvLamObjObjSigMap_inversion_app {x y} (f : x ⟶ y) (a) :
     (strongTrans.twoCell B s hs f).app a := by
   simp [whiskerLeftInvLamObjObjSigMap, lamObjFiberObjCompSigMap]
   have h := Functor.congr_obj (((pi A B).map f).obj (PGrpd.objFiber' hs x)).obj.property a
-  simp only [sigma.fstNatTrans_app,
-     Functor.id_obj] at h
+  simp only [sigma_obj, sigma.fstNatTrans_app, pi_obj_α, Functor.comp_obj,
+    Functor.Groupoidal.forget_obj, Functor.id_obj] at h
   exact (comp_eqToHom_heq ..).trans (lamObjFiberObjCompSigMap_app_inversion ..)
 
--- Match bundled groupoid coercions in the dependent fiber projections.
 set_option backward.isDefEq.respectTransparency false in
 lemma lamMapFiber_inversion_heq {x y} (f : x ⟶ y) :
     lamMapFiber A (pi.inversion B s hs) f ≍ PGrpd.mapFiber s f := by
@@ -1705,13 +1663,13 @@ lemma lamMapFiber_inversion_heq {x y} (f : x ⟶ y) :
   · rw! (castMode := .all) [inversion_comp_forgetToGrpd]
     congr 1
     rw! [lamObjFiber_inversion_heq, PGrpd.objFiber'_heq]
-    simp only [Grpd.coe_of, ← heq_eq_eq,
+    simp only [pi_obj_α, Functor.Grothendieck.forget_obj, Grpd.coe_of, ← heq_eq_eq,
       heq_cast_iff_heq, eqRec_heq_iff, cast_heq_iff_heq]
     rfl
   · apply lamObjFiber_inversion_heq'
   · intro a a' ha
     subst ha
-    simp only [sigma.fstNatTrans_app,
+    simp only [sigma_obj, sigma.fstNatTrans_app, pi_obj_α, Set.mem_ofPred_eq,
       lamMapFiber]
     exact whiskerLeftInvLamObjObjSigMap_inversion_app A B s hs f a
 
@@ -1842,7 +1800,6 @@ lemma lam_comp {Γ Δ : Ctx} (σ : Δ ⟶ Γ) {A : Γ ⟶ U.{v}.Ty} {σA : Δ �
     lam (U.substWk σ A σA eq ≫ b) = σ ≫ lam b :=
   USig.SigAux_comp pi.lam (by intros; rw [pi.lam_comp]) σ eq b
 
--- Allow reduction of bundled groupoid coercions in this proof.
 set_option backward.isDefEq.respectTransparency false in
 lemma lam_tp {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (b : U.ext A ⟶ U.{v}.Tm)
     (b_tp : b ≫ U.tp = B) : UPi.lam b ≫ U.tp = Pi B := by
@@ -1851,7 +1808,6 @@ lemma lam_tp {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (b : U.ext 
   rw [← toCoreAsSmallEquiv_symm_apply_comp_right]
   rfl
 
--- Allow reduction of bundled groupoid coercions in this proof.
 set_option backward.isDefEq.respectTransparency false in
 def unLam {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (f : Γ ⟶ U.Tm)
     (f_tp : f ≫ U.tp = UPi.Pi B) : U.ext A ⟶ U.{v}.Tm :=
@@ -1860,7 +1816,6 @@ def unLam {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (f : Γ ⟶ U.
     rw [← toCoreAsSmallEquiv_apply_comp_right, f_tp]
     simp [Pi])
 
--- Allow reduction of bundled groupoid coercions in this proof.
 set_option backward.isDefEq.respectTransparency false in
 lemma unLam_tp {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (f : Γ ⟶ U.Tm)
     (f_tp : f ≫ U.tp = UPi.Pi B) : UPi.unLam B f f_tp ≫ U.tp = B := by
@@ -1869,7 +1824,6 @@ lemma unLam_tp {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (f : Γ �
     pi.inversion_comp_forgetToGrpd]
   rfl
 
--- Allow reduction of bundled groupoid coercions in this proof.
 set_option backward.isDefEq.respectTransparency false in
 lemma unLam_lam {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (b : U.ext A ⟶ U.Tm)
     (b_tp : b ≫ U.tp = B) : UPi.unLam B (UPi.lam b) (lam_tp _ _ b_tp) = b := by
@@ -1880,11 +1834,10 @@ lemma unLam_lam {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (b : U.e
   rw [pi.inversion_lam (toCoreAsSmallEquiv A) (toCoreAsSmallEquiv b)]
   rfl
 
--- Allow reduction of bundled groupoid coercions in this proof.
 set_option backward.isDefEq.respectTransparency false in
 lemma lam_unLam {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (f : Γ ⟶ U.Tm)
     (f_tp : f ≫ U.tp = UPi.Pi B) : UPi.lam (UPi.unLam B f f_tp) = f := by
-  simp only [lam, USig.SigAux, unLam, toCoreAsSmallEquiv.symm_apply_eq]
+  simp only [U_Tm, lam, USig.SigAux, unLam, toCoreAsSmallEquiv.symm_apply_eq]
   erw [toCoreAsSmallEquiv.apply_symm_apply]
   rw [pi.lam_inversion]
 

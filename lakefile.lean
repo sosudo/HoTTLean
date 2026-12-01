@@ -1,7 +1,6 @@
 import Lake
 open Lake DSL
 
--- Lean v4.34.1 port, proposed in sinhp/Poly#41.
 require Poly from git "https://github.com/sosudo/Poly" @ "ba73d5149ac19b1186b6e58648217b52db6b8cdb"
 
 meta if get_config? env = some "dev" then

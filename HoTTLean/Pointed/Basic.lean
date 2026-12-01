@@ -12,12 +12,11 @@ universe w v u v₁ u₁ v₂ u₂
 noncomputable section
 
 namespace CategoryTheory
--- The Grothendieck fiber equations reduce through bundled category morphisms.
 set_option backward.isDefEq.respectTransparency false
 
 attribute [local simp] eqToHom_map Grpd.id_eq_id Grpd.comp_eq_comp Functor.id_comp
 
-open _root_.CategoryTheory.Functor
+open Functor
 
 abbrev PCat := ∫ 𝟭 Cat.{v,u}
 
@@ -126,9 +125,7 @@ theorem mapFiber_inv {x y} (f : x ⟶ y) [IsIso f] :
 end
 
 theorem eqToHom_base_map {x y : PCat} (eq : x = y) {a b} (f : a ⟶ b) :
-    (eqToHom eq).base.toFunctor.map f = eqToHom (by simp) ≫
-      (eqToHom (by simp [eq] : x.base = y.base)).toFunctor.map f ≫
-      eqToHom (by simp) := by
+    (eqToHom eq).base.toFunctor.map f = eqToHom (by simp) ≫ (eqToHom (by simp [eq] : x.base = y.base)).toFunctor.map f ≫ eqToHom (by simp) := by
   cases eq
   simp
 
@@ -389,8 +386,8 @@ end
 theorem Functor.hext (F G : Γ ⥤ PGrpd)
     (hbase : F ⋙ forgetToGrpd = G ⋙ forgetToGrpd)
     (hfiber_obj : ∀ x : Γ, HEq (F.obj x).fiber (G.obj x).fiber)
-    (hfiber_map : ∀ {x y : Γ} (f : x ⟶ y), HEq (F.map f).fiber (G.map f).fiber) :
-    F = G :=
+    (hfiber_map : ∀ {x y : Γ} (f : x ⟶ y), HEq (F.map f).fiber (G.map f).fiber)
+    : F = G :=
   Grothendieck.FunctorTo.hext F G hbase hfiber_obj hfiber_map
 
 section

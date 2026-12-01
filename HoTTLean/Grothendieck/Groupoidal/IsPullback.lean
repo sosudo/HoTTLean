@@ -71,7 +71,6 @@ theorem toPGrpd_forgetToGrpd : toPGrpd A ⋙ PGrpd.forgetToGrpd = forget ⋙ A :
 theorem toPGrpd_forgetToPCat : toPGrpd A ⋙ PGrpd.forgetToPCat = (Grothendieck.toPCat _) :=
   rfl
 
--- The two Grothendieck domains use definitionally equal category instances.
 set_option backward.isDefEq.respectTransparency false in
 /--
 We also provide a definition of `toPGrpd` as the universal lift
@@ -170,7 +169,7 @@ def sec : Γ ⥤ ∫(A) :=
     ((sec A α h).map f).fiber = PGrpd.mapFiber' h f :=
   rfl
 
-@[simp] theorem sec_toPGrpd : sec A α h ⋙ toPGrpd _ = α := by
+@[simp] def sec_toPGrpd : sec A α h ⋙ toPGrpd _ = α := by
   apply Grothendieck.FunctorTo.hext
   · rw [Functor.assoc, toPGrpd_forgetToGrpd, sec, ← Functor.assoc, h]
     rfl
@@ -179,7 +178,7 @@ def sec : Γ ⥤ ∫(A) :=
   · intro x y f
     exact PGrpd.mapFiber'_heq h f
 
-@[simp] theorem sec_forget : sec A α h ⋙ forget = 𝟭 _ :=
+@[simp] def sec_forget : sec A α h ⋙ forget = 𝟭 _ :=
   rfl
 
 theorem sec_eq_lift : sec A α h = (isPullback A).lift α (𝟭 _) (by simp [h, Functor.id_comp]) := by

@@ -318,8 +318,8 @@ theorem mk_comp_right {Γ : Ctx} (M : Universe Ctx)
 theorem ext {AB AB' : y(Γ) ⟶ M.Ptp.obj X}
     (A := fst M AB) (eq : fst M AB = A := by rfl)
     (h1 : fst M AB = fst M AB')
-    (h2 : snd M AB A eq = snd M AB' A (h1 ▸ eq)) :
-    AB = AB' := UvPoly.Equiv.ext' _ _ _ h1 h2
+    (h2 : snd M AB A eq = snd M AB' A (h1 ▸ eq))
+    : AB = AB' := UvPoly.Equiv.ext' _ _ _ h1 h2
 
 theorem eta (AB : y(Γ) ⟶ M.Ptp.obj X) : mk M (fst M AB) (snd M AB) = AB :=
   .symm <| ext _ _ rfl (by simp) (by simp)
@@ -362,7 +362,6 @@ def fst (ab : y(Γ) ⟶ M.uvPolyTp.compDom N.uvPolyTp) : y(Γ) ⟶ M.Tm :=
   ab ≫ pullback.snd N.tp (UvPoly.PartialProduct.fan M.uvPolyTp N.Ty).snd ≫
     pullback.snd (M.uvPolyTp.fstProj N.Ty) M.uvPolyTp.p
 
--- The presheaf category and polynomial projection require reducible instance matching.
 set_option backward.isDefEq.respectTransparency false in
 /-- Computation of `comp` (part 1).
 
@@ -427,7 +426,6 @@ theorem comp_snd (ab : y(Γ) ⟶ M.uvPolyTp.compDom N.uvPolyTp) (σ : y(Δ) ⟶ 
     σ ≫ snd ab = snd (σ ≫ ab) := by
   exact (Category.assoc σ ab _).symm
 
--- The pullback presentation of compDom needs reducible instance compatibility.
 set_option backward.isDefEq.respectTransparency false in
 /-- Universal property of `compDom`, decomposition (part 4).
 
@@ -443,7 +441,6 @@ theorem snd_tp (ab : y(Γ) ⟶ M.uvPolyTp.compDom N.uvPolyTp)
   simp only [← Category.assoc]; congr! 1
   apply pullback.hom_ext <;> simp [fst, UvPoly.compP] <;> rfl
 
--- The pullback presentation of compDom needs reducible instance compatibility.
 set_option backward.isDefEq.respectTransparency false in
 /-- Universal property of `compDom`, constructing a map into `compDom`. -/
 def mk (α : y(Γ) ⟶ M.Tm) {A} (eq : α ≫ M.tp = A) (B : y(M.ext A) ⟶ N.Ty) (β : y(Γ) ⟶ N.Tm)
@@ -457,7 +454,6 @@ def mk (α : y(Γ) ⟶ M.Tm) {A} (eq : α ≫ M.tp = A) (B : y(M.ext A) ⟶ N.Ty
     simp only [← Category.assoc]; congr! 1
     apply pullback.hom_ext <;> simp
 
--- The pullback presentation of compDom needs reducible instance compatibility.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 theorem fst_mk (α : y(Γ) ⟶ M.Tm) {A} (eq : α ≫ M.tp = A) (B : y(M.ext A) ⟶ N.Ty) (β : y(Γ) ⟶ N.Tm)
@@ -471,7 +467,6 @@ theorem fst_mk (α : y(Γ) ⟶ M.Tm) {A} (eq : α ≫ M.tp = A) (B : y(M.ext A) 
     pullback.snd (PartialProduct.fan M.uvPolyTp N.Ty).fst M.uvPolyTp.p = α
   exact pullback.lift_snd _ _ _
 
--- The pullback presentation of compDom needs reducible instance compatibility.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 theorem dependent_mk (α : y(Γ) ⟶ M.Tm) {A} (eq : α ≫ M.tp = A)
@@ -479,23 +474,10 @@ theorem dependent_mk (α : y(Γ) ⟶ M.Tm) {A} (eq : α ≫ M.tp = A)
     (h : β ≫ N.tp = ym(M.sec _ α eq) ≫ B) :
     dependent (mk α eq B β h) A (by simp [fst_mk, eq]) = B := by
   simp [mk, dependent, UvPoly.compP]
-  have hp (w₁ : PtpEquiv.mk M A B ≫ (PartialProduct.fan M.uvPolyTp N.Ty).fst =
-      α ≫ M.uvPolyTp.p)
-      (w₂ : β ≫ N.uvPolyTp.p =
-        pullback.lift (PtpEquiv.mk M A B) α w₁ ≫ (PartialProduct.fan M.uvPolyTp N.Ty).snd) :
-      (pullback.lift β (pullback.lift (PtpEquiv.mk M A B) α w₁) w₂ ≫
-        pullback.snd N.uvPolyTp.p (PartialProduct.fan M.uvPolyTp N.Ty).snd) ≫
-        pullback.fst (PartialProduct.fan M.uvPolyTp N.Ty).fst M.uvPolyTp.p =
-        PtpEquiv.mk M A B := by
-    rw [pullback.lift_snd]
-    exact pullback.lift_fst _ _ _
-  convert PtpEquiv.snd_mk M A B using 1
-  congr 1
-  rw [← Category.assoc]
-  exact hp _ _
-  all_goals apply proof_irrel_heq
+  convert PtpEquiv.snd_mk M A B using 2
+  slice_lhs 1 2 => apply pullback.lift_snd
+  simp
 
--- The pullback presentation of compDom needs reducible instance compatibility.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 theorem snd_mk (α : y(Γ) ⟶ M.Tm) {A} (eq : α ≫ M.tp = A) (B : y(M.ext A) ⟶ N.Ty) (β : y(Γ) ⟶ N.Tm)
@@ -648,7 +630,6 @@ def reflSubst (a : y(Γ) ⟶ M.Tm) : Γ ⟶ idIntro.motiveCtx a :=
     congr 1
     apply idIntro.isKernelPair.hom_ext <;> simp)
 
--- Allow the pullback projections to unfold the motive context during elaboration.
 set_option backward.isDefEq.respectTransparency false in
 @[reassoc]
 theorem comp_reflSubst' {Γ Δ} (σ : Δ ⟶ Γ) (a : y(Γ) ⟶ M.Tm) :
@@ -908,7 +889,8 @@ def toI : y(ii.motiveCtx a) ⟶ ie.i :=
 lemma toI_comp_i1 : ie.toI a ≫ ie.i1 = M.var _ := by
   exact ie.i_isPullback.lift_fst _ _ _
 
-lemma toI_comp_i2 : ie.toI a ≫ ie.i2 = ym(M.disp _) ≫ ii.toK a := by
+lemma toI_comp_i2 : ie.toI a ≫ ie.i2 = ym(M.disp _) ≫ ii.toK a :=
+  by
     exact ie.i_isPullback.lift_snd _ _ _
 
 lemma toI_comp_left {Δ} (σ : Δ ⟶ Γ) : toI ie (ym(σ) ≫ a) =
@@ -917,7 +899,6 @@ lemma toI_comp_left {Δ} (σ : Δ ⟶ Γ) : toI ie (ym(σ) ≫ a) =
   · simp only [Category.assoc, toI_comp_i1, motiveSubst]
     exact (M.substWk_var _ _ _ _).symm
   · simp only [Category.assoc, toI_comp_i2, toK_comp_left, motiveSubst]
-    -- Unfold the context definitions only for this projection rewrite.
     rw! (transparency := .default) [substWk_disp_functor_map_assoc]
     dsimp only [motiveCtx]
     congr 2
@@ -948,7 +929,6 @@ def equivSnd (pair : y(Γ) ⟶ ie.iFunctor.obj X) :
     y(ii.motiveCtx (equivFst ie pair)) ⟶ X :=
   UvPoly.Equiv.snd' ie.iUvPoly X pair (ie.motiveCtx_isPullback' _).flip
 
--- The polynomial functor and its object need semireducible unfolding for rewriting.
 set_option backward.isDefEq.respectTransparency false in
 lemma equivSnd_comp_left (pair : y(Γ) ⟶ ie.iFunctor.obj X)
     {Δ} (σ : Δ ⟶ Γ) :
@@ -991,7 +971,6 @@ lemma equivFst_verticalNatTrans_app {Γ : Ctx} {X : Psh Ctx}
   exact (UvPoly.fst_verticalNatTrans_app (UvPoly.id M.Tm) ie.iUvPoly
     ie.comparison (by simp [iUvPoly]) X pair).symm
 
--- The pullback projections require semireducible unfolding during rewriting.
 set_option backward.isDefEq.respectTransparency false in
 lemma equivSnd_verticalNatTrans_app {Γ : Ctx} {X : Psh Ctx}
     (pair : y(Γ) ⟶ ie.iFunctor.obj X) :
@@ -1018,7 +997,6 @@ lemma equivSnd_verticalNatTrans_app {Γ : Ctx} {X : Psh Ctx}
         simp [reflSubst]
       · simp [reflSubst]
 
--- Keep pullback projections at semireducible transparency during rewriting.
 set_option backward.isDefEq.respectTransparency false in
 lemma equivMk_comp_verticalNatTrans_app {Γ : Ctx} {X : Psh Ctx} (a : y(Γ) ⟶ M.Tm)
     (x : y(ii.motiveCtx a) ⟶ X) :
@@ -1133,7 +1111,6 @@ Ty <-- y(motiveCtx) ----> i
 abbrev motive : y(Γ) ⟶ ie.iFunctor.obj N.Ty :=
   ie.equivMk a C
 
--- The motive context and polynomial application need semireducible unfolding here.
 set_option backward.isDefEq.respectTransparency false in
 lemma motive_comp_left : ym(σ) ≫ motive ie a C =
     motive ie (ym(σ) ≫ a) (ym(motiveSubst ii σ a) ≫ C) := by
@@ -1152,8 +1129,6 @@ lemma motive_comp_left : ym(σ) ≫ motive ie a C =
       slice_rhs 1 2 => rw [← ie.toI_comp_i2]
       simp
 
--- Keep the polynomial functor applications at semireducible transparency while
--- rewriting the coherent lift's naturality square.
 set_option backward.isDefEq.respectTransparency false in
 def lift : y(Γ) ⟶ ie.iFunctor.obj N.Tm :=
   i.weakPullback.coherentLift (reflCase a r) (motive ie a C) (by
@@ -1171,7 +1146,6 @@ def lift : y(Γ) ⟶ ie.iFunctor.obj N.Tm :=
         simp
       · simp)
 
--- Allow the polynomial application and its functor object to unfold together.
 set_option backward.isDefEq.respectTransparency false in
 lemma lift_comp_left {Δ} (σ : Δ ⟶ Γ) : i.lift (ym(σ) ≫ a) (ym(ii.motiveSubst σ a) ≫ C)
     (ym(σ) ≫ r) (by simp [r_tp, comp_reflSubst'_assoc]) =
@@ -1189,7 +1163,6 @@ lemma lift_comp_left {Δ} (σ : Δ ⟶ Γ) : i.lift (ym(σ) ≫ a) (ym(ii.motive
     · simp
   · rw [motive_comp_left]
 
--- Keep the polynomial objects and motive context at the same transparency.
 set_option backward.isDefEq.respectTransparency false in
 lemma equivFst_lift_eq : ie.equivFst (i.lift a C r r_tp) = a :=
   calc ie.equivFst (i.lift a C r r_tp)
@@ -1219,7 +1192,6 @@ lemma j_tp : j i a C r r_tp ≫ N.tp = C := by
   rw! [equivFst_lift_eq]
   simp
 
--- Unfold dependent polynomial projections consistently while rewriting the lift.
 set_option backward.isDefEq.respectTransparency false in
 lemma comp_j : ym(ii.motiveSubst σ _) ≫ j i a C r r_tp =
     j i (ym(σ) ≫ a) (ym(ii.motiveSubst σ _) ≫ C) (ym(σ) ≫ r) (by
@@ -1288,7 +1260,6 @@ variable {Γ} (ar : y(Γ) ⟶ (UvPoly.id M.Tm).functor.obj N.Tm)
 
 include hrC in
 lemma fst_eq_fst : UvPoly.Equiv.fst _ _ ar = ie.equivFst aC :=
-  -- The polynomial functor notation requires default transparency for these rewrites.
   calc _
   _ = UvPoly.Equiv.fst _ _ (ar ≫ (UvPoly.id M.Tm).functor.map N.tp) := by
     rw! (transparency := .default) [UvPoly.Equiv.fst_comp_right]
@@ -1310,7 +1281,6 @@ abbrev reflCase : y(Γ) ⟶ N.Tm := UvPoly.Equiv.snd' _ _ ar (Id.reflCase_aux _)
 
 lemma comp_reflCase {Δ} (σ : Δ ⟶ Γ) : reflCase (ym(σ) ≫ ar) = ym(σ) ≫ reflCase ar := by
   simp only [reflCase]
-  -- The polynomial functor notation requires default transparency for this rewrite.
   rw! (transparency := .default) [UvPoly.Equiv.snd'_comp_left (UvPoly.id M.Tm) N.Tm ar
     (Id.reflCase_aux (UvPoly.Equiv.fst (UvPoly.id M.Tm) N.Tm ar)) ym(σ)
     (Id.reflCase_aux _)]
@@ -1320,13 +1290,11 @@ lemma comp_reflCase {Δ} (σ : Δ ⟶ Γ) : reflCase (ym(σ) ≫ ar) = ym(σ) �
     simp
   · simp
 
--- Keep dependent pullback projections at semireducible transparency.
 set_option backward.isDefEq.respectTransparency false in
 include hrC in
 lemma reflCase_comp_tp : reflCase ar ≫ N.tp =
     ym(ii.reflSubst (ie.equivFst aC)) ≫ motive aC := by
   dsimp [reflCase, motive]
-  -- Polynomial functor notation requires default transparency for these rewrites.
   rw! (transparency := .default) [← UvPoly.Equiv.snd'_comp_right, hrC]
   have H : IsPullback ym(M.disp (ii.mkId
       (ym(M.disp (ie.equivFst aC ≫ M.tp)) ≫ ie.equivFst aC)
@@ -1379,12 +1347,11 @@ lemma lift_snd : lift i ar aC hrC ≫ ie.iFunctor.map N.tp = aC := by
     exact (ie.motiveCtx_isPullback' _).flip
   · simp [equivFst]
 
--- Dependent pullback projections require semireducible unfolding.
 set_option backward.isDefEq.respectTransparency false in
 lemma comp_lift {Δ} (σ : Δ ⟶ Γ) : ym(σ) ≫ lift i ar aC hrC =
     lift i (ym(σ) ≫ ar) (ym(σ) ≫ aC) (by simp [hrC]) := by
   dsimp [lift, equivMk]
-  rw! (transparency := .default) [UvPoly.Equiv.mk'_comp_left ie.iUvPoly N.Tm (ie.equivFst aC) _
+  rw [UvPoly.Equiv.mk'_comp_left ie.iUvPoly N.Tm (ie.equivFst aC) _
     (i.j (ie.equivFst aC) (motive aC) (reflCase ar) _) ym(σ) _ rfl
     (by simp only [iUvPoly_p]; exact (ie.motiveCtx_isPullback' _).flip)]
   congr 1
@@ -1393,7 +1360,7 @@ lemma comp_lift {Δ} (σ : Δ ⟶ Γ) : ym(σ) ≫ lift i ar aC hrC =
   rw [← h]
   congr 1
   simp only [iUvPoly_p, Category.assoc]
-  apply (M.disp_pullback _).hom_ext <;> try simp only [IsPullback.lift_fst, IsPullback.lift_snd]
+  apply (M.disp_pullback _).hom_ext
   · simp [toI_comp_left, ← toI_comp_i1 ie]
   · apply (M.disp_pullback _).hom_ext
     · slice_rhs 3 4 => rw [← toK_comp_k1 ii]

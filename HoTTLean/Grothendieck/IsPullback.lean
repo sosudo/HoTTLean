@@ -12,7 +12,7 @@ namespace CategoryTheory
 
 namespace Functor.Grothendieck
 
-open _root_.CategoryTheory.Functor.IsPullback
+open Functor.IsPullback
 
 section
 
@@ -21,7 +21,6 @@ variable {Γ : Type u} [Category.{v} Γ] {A : Γ ⥤ Cat.{v₁,u₁}}
 
 variable (A)
 
--- The Grothendieck fiber equations reduce through bundled category morphisms.
 set_option backward.isDefEq.respectTransparency false in
 def toPCat : ∫ A ⥤ PCat.{v₁,u₁} :=
   functorTo (forget _ ⋙ A) (fun x => x.fiber) (fun f => f.fiber)
@@ -45,7 +44,7 @@ def toPCat : ∫ A ⥤ PCat.{v₁,u₁} :=
 
 -- formerly duplicated as `toPCat_comp_forgetPoint` and `comm_sq`
 theorem toPCat_forgetToCat : toPCat A ⋙ PCat.forgetToCat
-    = Grothendieck.forget A ⋙ A :=
+  = Grothendieck.forget A ⋙ A :=
   rfl
 
 namespace IsPullback
@@ -74,22 +73,17 @@ variable {x y : C} (f : x ⟶ y)
     (pt fst x)
   m2 ≫ m1
 
--- The fiber transports reduce through bundled category morphisms.
 set_option backward.isDefEq.respectTransparency false in
 theorem liftMapFiber_id (x : C) : liftMapFiber w (𝟙 x) = eqToHom (by simp) := by
-  simp
-  rw [eqToHom_map]
-  simp
+  simp [eqToHom_map]
 
--- As for the identity law, the fiber transport crosses bundled Cat morphisms.
 set_option backward.isDefEq.respectTransparency false in
 theorem liftMapFiber_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
     liftMapFiber w (f ≫ g) =
     eqToHom (by simp)
     ≫ (A.map (snd.map g)).toFunctor.map (liftMapFiber w f)
     ≫ liftMapFiber w g := by
-  have hgNatNatF :=
-    (eqToHom ((eqToHom w).naturality g).symm).toNatTrans.naturality (fst.map f).fiber
+  have hgNatNatF := (eqToHom ((eqToHom w).naturality g).symm).toNatTrans.naturality (fst.map f).fiber
   have h := congr_arg (λ x ↦ x ≫ ((eqToHom w).app z).toFunctor.map (fst.map g).fiber) hgNatNatF
   dsimp at h
   simp only [Category.assoc, Cat.Hom₂.eqToHom_toNatTrans, eqToHom_app] at h
@@ -122,7 +116,6 @@ def lift : C ⥤ Grothendieck A := functorTo snd
 @[simp] theorem fac_right : lift fst snd w ⋙ Grothendieck.forget A = snd := by
   exact CategoryTheory.Functor.hext (fun _ => rfl) (fun _ _ _ => HEq.rfl)
 
--- Match the bundled Cat projections in the fiber transport equations.
 set_option backward.isDefEq.respectTransparency false in
 @[simp] theorem fac_left : lift fst snd w ⋙ Grothendieck.toPCat A = fst := by
   apply CategoryTheory.Functor.ext
@@ -140,7 +133,6 @@ set_option backward.isDefEq.respectTransparency false in
     · simp [h]
     · simp [Cat.eqToHom_obj]
 
--- Reduce the bundled fiber maps of identity transports.
 set_option backward.isDefEq.respectTransparency false in
 theorem lift_uniq (m : C ⥤ Grothendieck A)
     (hl : m ⋙ Grothendieck.toPCat A = fst)
@@ -173,7 +165,7 @@ def aux {C : Type*} [inst : Category C] (Cn : C ⥤ PCat) (Cw : C ⥤ Γ)
 
 end IsPullback
 
-open _root_.CategoryTheory.Functor.Grothendieck.IsPullback
+open IsPullback
 
 /--
 The following square is a (meta-theoretic) pullback of functors
@@ -298,16 +290,14 @@ end
 --     (s.snd ⋙ downFunctor)
 --     condition'
 
--- theorem lift_uniq (s : PullbackCone uLiftPCatForgetToCat.{v,u}
---     (uLiftA.{v,u} A)) (m : s.pt ⥤ Grothendieck A)
+-- theorem lift_uniq (s : PullbackCone uLiftPCatForgetToCat.{v,u} (uLiftA.{v,u} A)) (m : s.pt ⥤ Grothendieck A)
 --     (hl : m ⋙ Grothendieck.toPCat A = s.fst ⋙ downFunctor)
 --     (hr : m ⋙ Grothendieck.forget A = s.snd ⋙ downFunctor) :
 --     m = lift s :=
 --   IsMegaPullback.lift_uniq
 --     (s.fst ⋙ downFunctor) (s.snd ⋙ downFunctor) condition' m hl hr
 
--- theorem lift_uniq' (s : PullbackCone uLiftPCatForgetToCat.{v,u}
---     (uLiftA.{v,u} A)) (m : s.pt ⟶ uLiftGrothendieck A)
+-- theorem lift_uniq' (s : PullbackCone uLiftPCatForgetToCat.{v,u} (uLiftA.{v,u} A)) (m : s.pt ⟶ uLiftGrothendieck A)
 --     (hl : m ≫ uLiftToPCat A = s.fst) (hr : m ≫ uLiftGrothendieckForget A = s.snd) :
 --     m = lift' s := by
 --   unfold lift'

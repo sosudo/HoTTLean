@@ -60,12 +60,11 @@ variable (F : Pseudofunctor B Cat) {a b : B}
     (X Y : LocallyDiscrete C) (e : X ≅ Y) : e.hom.toLoc ≫ e.inv.toLoc = 𝟙 _ :=
   LocallyDiscrete.eq_of_hom ⟨by simp⟩
 
--- The reassociated lemma is supplied by Mathlib.
+
 
 end
 
-lemma _root_.CategoryTheory.Functor.toPseudofunctor'_map₂
-    {C : Type u₁} [Category.{v₁} C] (F : C ⥤ Cat)
+lemma _root_.CategoryTheory.Functor.toPseudofunctor'_map₂ {C : Type u₁} [Category.{v₁} C] (F : C ⥤ Cat)
     {a b : LocallyDiscrete C} {f g : a ⟶ b} (η : f ⟶ g) :
     F.toPseudofunctor'.map₂ η = eqToHom (by
       obtain ⟨f⟩ := f
@@ -73,11 +72,9 @@ lemma _root_.CategoryTheory.Functor.toPseudofunctor'_map₂
       exact congrArg F.map (eq_of_hom η)) := by
   rfl
 
--- Match the bundled Cat operations while elaborating these coherence laws.
 set_option backward.isDefEq.respectTransparency false in
 @[simps]
-def _root_.CategoryTheory.NatTrans.toStrongTrans' {C : Type u₁} [Category.{v₁} C]
-    (F G : C ⥤ Cat) (α : F ⟶ G) :
+def _root_.CategoryTheory.NatTrans.toStrongTrans' {C : Type u₁} [Category.{v₁} C] (F G : C ⥤ Cat) (α : F ⟶ G) :
     F.toPseudofunctor' ⟶ G.toPseudofunctor' where
   app x := α.app x.as
   naturality _ := eqToIso (α.naturality _)
@@ -167,17 +164,16 @@ end
 instance category : Category (∫ F) where
   toCategoryStruct := Pseudofunctor.Grothendieck.categoryStruct
   id_comp {a b} f := by
-    -- Match transports through bundled Cat operations.
     set_option backward.isDefEq.respectTransparency false in
-      ext
-      · simp
-      · simp [F.mapComp_id_left_hom_app, PrelaxFunctor.map₂_eqToHom, Strict.leftUnitor_eqToIso,
-          ← Functor.map_comp_assoc]
+    ext
+    · simp
+    · simp [F.mapComp_id_left_hom_app, PrelaxFunctor.map₂_eqToHom, Strict.leftUnitor_eqToIso,
+        ← Functor.map_comp_assoc]
   comp_id {a b} f := by
     set_option backward.isDefEq.respectTransparency false in
-      ext
-      · simp
-      · simp [F.mapComp_id_right_hom_app, PrelaxFunctor.map₂_eqToHom, Strict.rightUnitor_eqToIso]
+    ext
+    · simp
+    · simp [F.mapComp_id_right_hom_app, PrelaxFunctor.map₂_eqToHom, Strict.rightUnitor_eqToIso]
   assoc f g h := by
     ext
     · simp
@@ -211,26 +207,24 @@ def map (α : F ⟶ G) : ∫ F ⥤ ∫ G where
     fiber := (α.app ⟨a.base⟩).toFunctor.obj a.fiber }
   map {a b} f := {
     base := f.1
-    fiber := (α.naturality f.1.toLoc).inv.toNatTrans.app a.fiber ≫
-      (α.app ⟨b.base⟩).toFunctor.map f.2 }
+    fiber := (α.naturality f.1.toLoc).inv.toNatTrans.app a.fiber ≫ (α.app ⟨b.base⟩).toFunctor.map f.2 }
   map_id a := by
     set_option backward.isDefEq.respectTransparency false in
-      ext
-      · dsimp
-      · simp [StrongTrans.naturality_id_inv_app, ← Functor.map_comp]
+    ext
+    · dsimp
+    · simp [StrongTrans.naturality_id_inv_app, ← Functor.map_comp]
   map_comp {a b c} f g := by
     set_option backward.isDefEq.respectTransparency false in
-      ext
-      · dsimp
-      · simp only [categoryStruct_comp_base, Quiver.Hom.comp_toLoc,
+    ext
+    · dsimp
+    · simp only [categoryStruct_comp_base, Quiver.Hom.comp_toLoc,
         StrongTrans.naturality_comp_inv_app_assoc, ← Functor.map_comp]
-        have := (α.naturality g.base.toLoc).inv.toNatTrans.naturality_assoc
-        simp only [Cat.Hom.comp_map] at this
-        simp [this]
+      have := (α.naturality g.base.toLoc).inv.toNatTrans.naturality_assoc
+      simp only [Cat.Hom.comp_map] at this
+      simp [this]
 
 @[simp]
 lemma map_id_map {x y : ∫ F} (f : x ⟶ y) : (map (𝟙 F)).map f = f := by
-  -- Unfold the bundled Cat identity when checking the dependent fiber equation.
   set_option backward.isDefEq.respectTransparency false in
     apply Hom.ext ((map (𝟙 F)).map f) f (by rfl)
     simp [map]
@@ -248,7 +242,6 @@ variable (F)
 def mapIdIso : map (𝟙 F) ≅ 𝟭 (∫ F) :=
   NatIso.ofComponents (fun _ ↦ eqToIso (by aesop_cat)) (by
     intro X Y f
-    -- The components are equality isomorphisms between bundled Cat identities.
     set_option backward.isDefEq.respectTransparency false in
       simp)
 
@@ -260,11 +253,10 @@ end
 /-- The natural isomorphism witnessing the pseudo-functoriality of `Grothendieck.map`. -/
 def mapCompIso (α : F ⟶ G) (β : G ⟶ H) : map (α ≫ β) ≅ map α ⋙ map β :=
   NatIso.ofComponents (fun _ ↦ eqToIso (by aesop_cat)) (fun f ↦ by
-    -- Expose bundled Cat composition when normalizing equality transports.
     set_option backward.isDefEq.respectTransparency false in
-      dsimp
-      simp only [comp_id, id_comp]
-      ext <;> simp [map])
+    dsimp
+    simp only [comp_id, id_comp]
+    ext <;> simp [map])
 
 lemma map_comp_eq (α : F ⟶ G) (β : G ⟶ H) : map (α ≫ β) = map α ⋙ map β :=
   Functor.ext_of_iso (mapCompIso α β) (fun _ ↦ by simp [map]) (fun _ ↦ by simp [mapCompIso])
@@ -395,13 +387,11 @@ namespace Hom
 variable {X Y : ∫ F} (f g : Hom X Y)
 
 @[simp]
-lemma mk_base (b : X.base ⟶ Y.base)
-    (f : (F.map b).toFunctor.obj X.fiber ⟶ Y.fiber) : (mk b f).base = b :=
+lemma mk_base (b : X.base ⟶ Y.base) (f : (F.map b).toFunctor.obj X.fiber ⟶ Y.fiber) : (mk b f).base = b :=
   rfl
 
 @[simp]
-lemma mk_fiber (b : X.base ⟶ Y.base)
-    (f : (F.map b).toFunctor.obj X.fiber ⟶ Y.fiber) : (mk b f).fiber = f :=
+lemma mk_fiber (b : X.base ⟶ Y.base) (f : (F.map b).toFunctor.obj X.fiber ⟶ Y.fiber) : (mk b f).fiber = f :=
   rfl
 
 @[ext (iff := false)]
@@ -440,8 +430,6 @@ end Hom
 
 attribute [local simp] eqToHom_map
 
--- Cat functor projections in these dependent transport laws require the
--- legacy elaborator transparency.
 set_option backward.isDefEq.respectTransparency false in
 instance : Category (∫ F) where
   Hom X Y := Hom X Y
@@ -558,8 +546,8 @@ theorem Hom.hext' (h : F = F') {X Y : ∫ F} {X' Y' : ∫ F'} (hX : HEq X X') (h
 theorem FunctorTo.hext (G H : D ⥤ ∫ F)
     (hbase : G ⋙ forget _ = H ⋙ forget _)
     (hfiber_obj : ∀ x : D, HEq (G.obj x).fiber (H.obj x).fiber)
-    (hfiber_map : ∀ {x y : D} (f : x ⟶ y), HEq (G.map f).fiber (H.map f).fiber) :
-    G = H := by
+    (hfiber_map : ∀ {x y : D} (f : x ⟶ y), HEq (G.map f).fiber (H.map f).fiber)
+    : G = H := by
   fapply CategoryTheory.Functor.ext
   · intro x
     apply Grothendieck.hext
@@ -585,11 +573,11 @@ def transport (x : ∫ F) {c : C} (t : x.base ⟶ c) : ∫ F :=
   mk c ((F.map t).toFunctor.obj x.fiber)
 
 @[simp]
-theorem transport_base (x : ∫ F) {c : C} (t : x.base ⟶ c) : (transport x t).base = c :=
+def transport_base (x : ∫ F) {c : C} (t : x.base ⟶ c) : (transport x t).base = c :=
   rfl
 
 @[simp]
-theorem transport_fiber (x : ∫ F) {c : C} (t : x.base ⟶ c) :
+def transport_fiber (x : ∫ F) {c : C} (t : x.base ⟶ c) :
     (transport x t).fiber = (F.map t).toFunctor.obj x.fiber :=
   rfl
 
@@ -603,16 +591,14 @@ def toTransport (x : ∫ F) {c : C} (t : x.base ⟶ c) : x ⟶ x.transport t :=
   Hom.mk t (𝟙 _)
 
 @[simp]
-theorem toTransport_base (x : ∫ F) {c : C} (t : x.base ⟶ c) : (toTransport x t).base = t :=
+def toTransport_base (x : ∫ F) {c : C} (t : x.base ⟶ c) : (toTransport x t).base = t :=
   rfl
 
 @[simp]
-theorem toTransport_fiber (x : ∫ F) {c : C} (t : x.base ⟶ c) :
+def toTransport_fiber (x : ∫ F) {c : C} (t : x.base ⟶ c) :
     (toTransport x t).fiber = 𝟙 _ :=
   rfl
 
--- These dependent transport proofs simplify through the bundled Cat functor projections.
--- Permit the elaborator to unfold them while matching the existing simp lemmas.
 set_option backward.isDefEq.respectTransparency false in
 lemma transport_id {x : ∫ F} :
     transport x (𝟙 x.base) = x := by
@@ -637,7 +623,7 @@ lemma toTransport_eqToHom {X: C} {X' : ∫ F} (hX': (forget F).obj X' = X):
 
 set_option backward.isDefEq.respectTransparency false in
 lemma transport_comp (x : ∫ F) {c d: C} (t : x.base ⟶ c) (t': c ⟶ d):
-    transport x (t ≫ t') = transport (c:= d) (transport x t) t' := by
+      transport x (t ≫ t') = transport (c:= d) (transport x t) t' := by
   simp [transport]
 
 set_option backward.isDefEq.respectTransparency false in
@@ -656,7 +642,6 @@ lemma toTransport_comp (x : ∫ F) {c d: C} (t : x.base ⟶ c) (t': c ⟶ d):
     symm
     apply eqToHom_heq_id_dom
 
--- Allow simplification to unfold the bundled Cat functors in transport coherence.
 set_option backward.isDefEq.respectTransparency false in
 /--
 Construct an isomorphism in a Grothendieck construction from isomorphisms in its base and fiber.
@@ -712,7 +697,6 @@ lemma transportIso_hom_base (x : ∫ F) {c : C} (α : x.base ≅ c) :
     (x.transportIso α).hom.base = α.inv :=
   rfl
 
--- Allow simplification to see through the bundled Cat and transport projections.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma transportIso_hom_fiber (x : ∫ F) {c : C} (α : x.base ≅ c) :
@@ -721,8 +705,7 @@ lemma transportIso_hom_fiber (x : ∫ F) {c : C} (α : x.base ≅ c) :
       change (F.map α.inv).toFunctor.obj ((F.map α.hom).toFunctor.obj x.fiber) = x.fiber
       rw [← Cat.Hom.comp_obj, ← F.map_comp, α.hom_inv_id, F.map_id]
       rfl) := by
-  simp only [transportIso, CategoryTheory.Iso.symm_hom, isoMk_inv_fiber,
-    CategoryTheory.Iso.refl_inv]
+  simp only [transportIso, CategoryTheory.Iso.symm_hom, isoMk_inv_fiber, CategoryTheory.Iso.refl_inv]
   erw [Functor.map_id]
   simp
 
@@ -758,7 +741,6 @@ variable
       = eqToHom (functorTo_map_comp_aux A fibObj f g)
       ≫ (F.map (A.map g)).toFunctor.map (fibMap f) ≫ fibMap g)
 
--- Wrapped Cat functors require the older transparency behavior for transport simplification.
 set_option backward.isDefEq.respectTransparency false in
 /--
 Define a functor into `∫ F` by providing a functor into the base cateogry,
@@ -790,11 +772,8 @@ a functor `Grothendieck.map : Grothendieck F ⥤ Grothendieck G`.
 def map (α : F ⟶ G) : Grothendieck F ⥤ Grothendieck G :=
   functorTo (forget F)
   (fun X => (α.app X.base).toFunctor.obj X.fiber)
-  (fun {X Y} f =>
-    (eqToHom (congrArg Cat.Hom.toFunctor (α.naturality f.base).symm)).app X.fiber ≫
-      (α.app Y.base).toFunctor.map f.fiber)
+  (fun {X Y} f => (eqToHom (congrArg Cat.Hom.toFunctor (α.naturality f.base).symm)).app X.fiber ≫ (α.app Y.base).toFunctor.map f.fiber)
   (by
-    -- Normalize the wrapped Cat functor transports during elaboration.
     set_option backward.isDefEq.respectTransparency false in
       intro x; simp)
   (by
@@ -811,10 +790,9 @@ theorem map_comp_forget {α : F ⟶ G} :
   rfl
 
 theorem map_id_eq : map (𝟙 F) = 𝟭 (Grothendieck F) := by
-  -- Unfold the wrapped Cat functors when comparing dependent fiber maps.
   set_option backward.isDefEq.respectTransparency false in
   apply FunctorTo.hext
-  · simp [Functor.id_comp]
+  · simp [Cat.id_eq_id, Functor.id_comp]
   · simp [map, functorTo, forget]
   · intro x y f
     simp [map, functorTo, forget]
@@ -825,7 +803,6 @@ def mapIdIso : map (𝟙 F) ≅ 𝟭 (Grothendieck F) := eqToIso map_id_eq
 
 theorem map_comp_eq (α : F ⟶ G) (β : G ⟶ H) :
     map (α ≫ β) = map α ⋙ map β := by
-  -- The fiber equality requires the same local transparency compatibility.
   set_option backward.isDefEq.respectTransparency false in
   apply FunctorTo.hext
   · simp [Functor.assoc]
@@ -842,9 +819,7 @@ end
 over category `Over E`. -/
 def functor {E : Cat.{v, u}} : (E ⥤ Cat.{v,u}) ⥤ Over (T := Cat.{v,u}) E where
   obj F := Over.mk (X := E) (Y := Cat.of (∫ F)) (Grothendieck.forget F).toCatHom
-  map {_ _} α :=
-    Over.homMk (X := E) (Grothendieck.map α).toCatHom
-      (congrArg Functor.toCatHom Grothendieck.map_comp_forget)
+  map {_ _} α := Over.homMk (X:= E) (Grothendieck.map α).toCatHom (congrArg Functor.toCatHom Grothendieck.map_comp_forget)
   map_id F := by
     ext
     exact Grothendieck.map_id_eq (F := F)
@@ -925,7 +900,6 @@ section Pseudofunctor
 
 variable (F)
 
--- Match the bundled Cat transports when elaborating the identity laws.
 @[simps!]
 def toPseudoFunctor'Iso.hom : ∫ F ⥤ F.toPseudofunctor'.Grothendieck where
   obj x := ⟨ x.base, x.fiber ⟩
@@ -965,40 +939,21 @@ lemma toPseudoFunctor'Iso.inv_comp_forget : toPseudoFunctor'Iso.inv F ⋙ forget
     Pseudofunctor.Grothendieck.forget _ :=
   rfl
 
--- Keep the migration spelling available to downstream code while restoring the
--- original project API (including the `simps` lemmas generated above).
-abbrev toPseudofunctor'Iso.hom : ∫ F ⥤ F.toPseudofunctor'.Grothendieck :=
-  toPseudoFunctor'Iso.hom F
-abbrev toPseudofunctor'Iso.inv : F.toPseudofunctor'.Grothendieck ⥤ ∫ F :=
-  toPseudoFunctor'Iso.inv F
-abbrev toPseudofunctor'Iso : ∫ F ≅≅ F.toPseudofunctor'.Grothendieck :=
-  toPseudoFunctor'Iso F
-abbrev toPseudofunctor'Equivalence : ∫ F ≌ F.toPseudofunctor'.Grothendieck :=
-  toPseudoFunctor'Equivalence F
-
-lemma toPseudofunctor'Iso.hom_comp_forget : toPseudofunctor'Iso.hom F ⋙
-    Pseudofunctor.Grothendieck.forget _ = forget _ :=
-  toPseudoFunctor'Iso.hom_comp_forget F
-lemma toPseudofunctor'Iso.inv_comp_forget : toPseudofunctor'Iso.inv F ⋙ forget _ =
-    Pseudofunctor.Grothendieck.forget _ :=
-  toPseudoFunctor'Iso.inv_comp_forget F
-
 lemma map_eq_pseudofunctor_map {G} (α : F ⟶ G) : map α = (toPseudoFunctor'Iso F).hom ⋙
     Pseudofunctor.Grothendieck.map α.toStrongTrans' ⋙
     (toPseudoFunctor'Iso G).inv := by
   fapply Functor.ext
   · aesop
   · intro X Y f
-    -- Match the wrapped Cat transports before applying naturality.
     set_option backward.isDefEq.respectTransparency false in
-      apply Hom.ext
-      · simp [map, toPseudoFunctor'Iso, toPseudoFunctor'Iso.hom, toPseudoFunctor'Iso.inv,
-          Pseudofunctor.Grothendieck.map, NatTrans.toStrongTrans']
-        rw [← NatIso.naturality_2 (eqToIso (congrArg Cat.Hom.toFunctor (G.map_id Y.base)))
-          ((α.app Y.base).toFunctor.map f.fiber)]
-        simp
-      · simp [map, toPseudoFunctor'Iso, toPseudoFunctor'Iso.hom, toPseudoFunctor'Iso.inv,
-          Pseudofunctor.Grothendieck.map, NatTrans.toStrongTrans']
+    apply Hom.ext
+    · simp [map, toPseudoFunctor'Iso, toPseudoFunctor'Iso.hom, toPseudoFunctor'Iso.inv,
+        Pseudofunctor.Grothendieck.map, NatTrans.toStrongTrans']
+      rw [← NatIso.naturality_2 (eqToIso (congrArg Cat.Hom.toFunctor (G.map_id Y.base)))
+        ((α.app Y.base).toFunctor.map f.fiber)]
+      simp
+    · simp [map, toPseudoFunctor'Iso, toPseudoFunctor'Iso.hom, toPseudoFunctor'Iso.inv,
+        Pseudofunctor.Grothendieck.map, NatTrans.toStrongTrans']
 
 end Pseudofunctor
 
@@ -1023,7 +978,6 @@ variable (F)
 section
 
 variable {G H : D ⥤ C} (α : G ≅ H)
--- The bundled Cat projections require the earlier backward elaboration behavior here.
 set_option backward.isDefEq.respectTransparency false in
 /--
 An natural isomorphism between functors `G ≅ H` induces a natural isomorphism between the canonical
@@ -1040,9 +994,8 @@ def preNatIso : pre F G ≅ map (whiskerRight α.hom F) ⋙ (pre F H) :=
         Hom.comp_fiber, pre_map_fiber,
         eqToHom_trans_assoc, map_map_fiber, whiskerRight_app]
         erw [Category.comp_id, Functor.map_id,
-          Functor.congr_hom (congrArg Cat.Hom.toFunctor
-            (F.congr_map (transportIso_inv_base (mk (G.obj Y.base) Y.fiber)
-              (α.app Y.base))))]
+          Functor.congr_hom (congrArg Cat.Hom.toFunctor (F.congr_map (transportIso_inv_base (mk (G.obj Y.base) Y.fiber)
+          (α.app Y.base))))]
         simp)
 
 set_option backward.isDefEq.respectTransparency false in
@@ -1063,7 +1016,7 @@ theorem preNatIso_congr {G H : D ⥤ C} {α β : G ≅ H} (h : α = β) :
 set_option backward.isDefEq.respectTransparency false in
 @[simp] theorem preNatIso_eqToIso {G H : D ⥤ C} {h : G = H} :
     preNatIso F (eqToIso h) =
-    eqToIso (by subst h; simp [map_id_eq, Functor.id_comp]) := by
+    eqToIso (by subst h; simp [map_id_eq, Cat.id_eq_id, Functor.id_comp]) := by
   subst h
   ext
   fapply Hom.ext
@@ -1138,11 +1091,10 @@ def preEquivalence (G : D ≌ C) : ∫ (G.functor ⋙ F) ≌ ∫ F where
       Equivalence.counitInv_functor_comp]
   counitIso := preNatIso F G.counitIso.symm |>.symm
   functor_unitIso_comp X := by
-    -- Reduce the dependent Cat transport in this triangle only.
     set_option backward.isDefEq.respectTransparency false in
-      simp only [preInv, Grothendieck.preUnitIso, pre_id, CategoryTheory.Iso.trans_hom,
-        eqToIso.hom, eqToHom_app, eqToHom_refl, isoWhiskerLeft_hom, NatTrans.comp_app]
-      fapply Hom.ext <;> simp [preNatIso, transportIso, isoMk, pre, map, functorTo, forget]
+    simp only [preInv, Grothendieck.preUnitIso, pre_id, CategoryTheory.Iso.trans_hom,
+      eqToIso.hom, eqToHom_app, eqToHom_refl, isoWhiskerLeft_hom, NatTrans.comp_app]
+    fapply Hom.ext <;> simp [preNatIso, transportIso, isoMk, pre, map, functorTo, forget]
 
 variable {F} in
 /--
@@ -1167,7 +1119,6 @@ section FunctorFrom
 
 variable {E : Type*} [Category E] (c : C)
 
--- Cat identity functors are bundled; permit the local dependent transport simplification.
 set_option backward.isDefEq.respectTransparency false in
 /-- The inclusion of a fiber `F.obj c` of a functor `F : C ⥤ Cat` into its Grothendieck
 construction. -/
@@ -1184,15 +1135,14 @@ instance faithful_ι (c : C) : (ι F c).Faithful where
 theorem ι_comp_forget : ι F c ⋙ forget _ = (const (F.obj c)).obj c :=
   rfl
 
--- Match the wrapped Cat functors during dependent fiber comparison.
 set_option backward.isDefEq.respectTransparency false in
-@[simp] theorem ι_comp_pre (G : D ⥤ C) (x : D) :
-    ι (G ⋙ F) x ⋙ pre F G = ι F (G.obj x) := by
+@[simp] theorem ι_comp_pre (G : D ⥤ C) (x : D)
+    : ι (G ⋙ F) x ⋙ pre F G = ι F (G.obj x) := by
   apply Grothendieck.FunctorTo.hext
   · rw [ι_comp_forget, Functor.assoc, pre_comp_forget, ← Functor.assoc, ι_comp_forget]
     apply Functor.ext <;> simp
-  · intro a; rfl
-  · intro a b f; simp
+  · simp
+  · simp
 
 variable {F}
 
@@ -1200,16 +1150,13 @@ section ιNatTrans
 
 variable {X Y : C} (f : X ⟶ Y)
 
--- Unfold bundled Cat morphisms locally when simplifying dependent transports.
 set_option backward.isDefEq.respectTransparency false in
 /-- Every morphism `f : X ⟶ Y` in the base category induces a natural transformation from the fiber
 inclusion `ι F X` to the composition `F.map f ⋙ ι F Y`. -/
 @[simps!]
 def ιNatTrans : ι F X ⟶ (F.map f).toFunctor ⋙ ι F Y where
   app _ := Hom.mk f (𝟙 _)
-  naturality _ _ _ := Hom.ext _ _
-    (by exact (Category.id_comp f).trans (Category.comp_id f).symm)
-    (by simp [eqToHom_map])
+  naturality _ _ _ := Hom.ext _ _ (by exact (Category.id_comp f).trans (Category.comp_id f).symm) (by simp [eqToHom_map])
 
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
@@ -1235,13 +1182,11 @@ theorem cast_eq {F G : C ⥤ Cat}
 
 section
 
-variable (fib : ∀ c, F.obj c ⥤ E)
-  (hom : ∀ {c c' : C} (f : c ⟶ c'), fib c ⟶ (F.map f).toFunctor ⋙ fib c')
+variable (fib : ∀ c, F.obj c ⥤ E) (hom : ∀ {c c' : C} (f : c ⟶ c'), fib c ⟶ (F.map f).toFunctor ⋙ fib c')
 variable (hom_id : ∀ c, hom (𝟙 c) = eqToHom (by simp only [Functor.map_id]; rfl))
 variable (hom_comp : ∀ c₁ c₂ c₃ (f : c₁ ⟶ c₂) (g : c₂ ⟶ c₃), hom (f ≫ g) =
   hom f ≫ whiskerLeft (F.map f).toFunctor (hom g) ≫ eqToHom (by simp only [Functor.map_comp]; rfl))
 
--- Cat functor projections in transport equations need the legacy transparency behavior.
 set_option backward.isDefEq.respectTransparency false in
 /-- Construct a functor from `∫ F` to another category `E` by providing a family of
 functors on the fibers of `∫ F`, a family of natural transformations on morphisms in the
@@ -1256,12 +1201,12 @@ def functorFrom : ∫ F ⥤ E where
 theorem map_eqToHom_base_pf {G1 G2 : Grothendieck F} (eq : G1 = G2) :
     F.obj G1.base = F.obj G2.base := by subst eq; rfl
 
-theorem map_eqToHom_base {G1 G2 : Grothendieck F} (eq : G1 = G2) :
-    F.map (eqToHom eq).base = eqToHom (map_eqToHom_base_pf eq) := by
+theorem map_eqToHom_base {G1 G2 : Grothendieck F} (eq : G1 = G2)
+    : F.map (eqToHom eq).base = eqToHom (map_eqToHom_base_pf eq) := by
   simp [eqToHom_map]
 
 theorem map_eqToHom_obj_base {F G : C ⥤ Cat.{v,u}} (h : F = G)
-    (x) : ((Grothendieck.map (eqToHom h)).obj x).base = x.base := rfl
+  (x) : ((Grothendieck.map (eqToHom h)).obj x).base = x.base := rfl
 
 theorem map_forget {F G : C ⥤ Cat.{v,u}} (α : F ⟶ G) :
     Grothendieck.map α ⋙ Grothendieck.forget G =
@@ -1292,7 +1237,6 @@ lemma asFunctorFromHom_comp (c₁ c₂ c₃ : C) (f : c₁ ⟶ c₂) (g: c₂ �
   ext p
   simp [asFunctorFromHom, eqToHom_map, ιNatTrans_comp_app]
 
--- Normalize dependent wrapped Cat projections in the reconstruction proof.
 set_option backward.isDefEq.respectTransparency false in
 theorem asFunctorFrom : Grothendieck.functorFrom (asFunctorFromFib K) (asFunctorFromHom K)
     (asFunctorFromHom_id K) (asFunctorFromHom_comp K) = K := by
@@ -1320,26 +1264,23 @@ def functorFromCompHom {c c' : C} (f : c ⟶ c') :
     functorFromCompFib fib G c ⟶ (F.map f).toFunctor ⋙ functorFromCompFib fib G c' :=
   Functor.whiskerRight (hom f) G
 
--- Normalize the dependent Cat functor projection transports locally.
 set_option backward.isDefEq.respectTransparency false in
 include hom_id in
 lemma functorFromCompHom_id (c : C) : functorFromCompHom fib hom G (𝟙 c)
-    = eqToHom (by simp [Functor.id_comp]) := by
+    = eqToHom (by simp [Cat.id_eq_id, Functor.id_comp]) := by
   ext x
   simp [hom_id, functorFromCompHom]
 
--- Normalize the dependent Cat functor projection transports locally.
 set_option backward.isDefEq.respectTransparency false in
 include hom_comp in
 lemma functorFromCompHom_comp (c₁ c₂ c₃ : C) (f : c₁ ⟶ c₂) (g : c₂ ⟶ c₃):
     functorFromCompHom fib hom G (f ≫ g)
     = functorFromCompHom fib hom G f ≫
     Functor.whiskerLeft (F.map f).toFunctor (functorFromCompHom fib hom G g) ≫
-    eqToHom (by simp[Functor.map_comp, Functor.assoc]) := by
+    eqToHom (by simp[Cat.comp_eq_comp, Functor.map_comp, Functor.assoc]) := by
   ext
   simp [functorFromCompHom, hom_comp]
 
--- Normalize the dependent Cat functor projection transports locally.
 set_option backward.isDefEq.respectTransparency false in
 theorem functorFrom_comp : functorFrom fib hom hom_id hom_comp ⋙ G =
     functorFrom (functorFromCompFib fib G) (functorFromCompHom fib hom G)
@@ -1354,12 +1295,10 @@ theorem functorFrom_comp : functorFrom fib hom hom_id hom_comp ⋙ G =
 end
 
 section
-variable (fib' : ∀ c, F.obj c ⥤ E)
-  (hom' : ∀ {c c' : C} (f : c ⟶ c'), fib' c ⟶ (F.map f).toFunctor ⋙ fib' c')
+variable (fib' : ∀ c, F.obj c ⥤ E) (hom' : ∀ {c c' : C} (f : c ⟶ c'), fib' c ⟶ (F.map f).toFunctor ⋙ fib' c')
 variable (hom_id' : ∀ c, hom' (𝟙 c) = eqToHom (by simp only [Functor.map_id]; rfl))
 variable (hom_comp' : ∀ c₁ c₂ c₃ (f : c₁ ⟶ c₂) (g : c₂ ⟶ c₃), hom' (f ≫ g) =
-  hom' f ≫ Functor.whiskerLeft (F.map f).toFunctor (hom' g) ≫
-    eqToHom (by simp only [Functor.map_comp]; rfl))
+  hom' f ≫ Functor.whiskerLeft (F.map f).toFunctor (hom' g) ≫ eqToHom (by simp only [Functor.map_comp]; rfl))
 
 theorem functorFrom_eq_of (ef : fib = fib')
     (hhom : ∀ {c c' : C} (f : c ⟶ c'), hom f ≫ eqToHom (by rw[ef]) = eqToHom (by rw[ef]) ≫ hom' f) :
@@ -1389,8 +1328,8 @@ theorem functorFrom_ext {K K' : Grothendieck F ⥤ E}
 theorem functorFrom_hext {K K' : Grothendieck F ⥤ E}
     (hfib : ∀ c, ι F c ⋙ K = ι F c ⋙ K')
     (hhom : ∀ {c c' : C} (f : c ⟶ c'), Functor.whiskerRight (ιNatTrans f) K ≍
-      Functor.whiskerRight (ιNatTrans f) K') :
-    K = K' := by
+      Functor.whiskerRight (ιNatTrans f) K')
+    : K = K' := by
   fapply functorFrom_ext
   · assumption
   · intros
@@ -1404,7 +1343,6 @@ end
 on `F` supplied as the first argument to `Grothendieck.functorFrom`. -/
 def ιCompFunctorFrom (c : C) : ι F c ⋙ (functorFrom fib hom hom_id hom_comp) ≅ fib c :=
   NatIso.ofComponents (fun _ => CategoryTheory.Iso.refl _) (fun f => by
-    -- Normalize the dependent fiber inclusion projections.
     set_option backward.isDefEq.respectTransparency false in
       simp only [CategoryTheory.Iso.refl_hom, Category.comp_id, Category.id_comp]
       change (hom (𝟙 c)).app _ ≫ (fib c).map (eqToHom _ ≫ f) = (fib c).map f
@@ -1430,7 +1368,6 @@ variable (A : E ⥤ C) (fibObj : (x : E) → (A ⋙ F).obj x)
       = eqToHom (functorTo_map_comp_aux A fibObj f g)
       ≫ (F.map (A.map g)).toFunctor.map (fibMap f) ≫ fibMap g)
 
--- Allow reduction of the dependent Cat projections in this equivalence proof.
 set_option backward.isDefEq.respectTransparency false in
 @[simps!]
 def functorIsoFrom (fib_comp : ∀ c, fib c ⋙ A = ι F c ⋙ forget F)
@@ -1441,8 +1378,7 @@ def functorIsoFrom (fib_comp : ∀ c, fib c ⋙ A = ι F c ⋙ forget F)
       (fib (A.obj y)).map (fibMap f) ≍ f)
     (obj_fib_obj : ∀ c x, A.obj ((fib c).obj x) = c)
     (map_hom_app : ∀ {c c'} (f : c ⟶ c') x, A.map ((hom f).app x) ≍ f)
-    (fibMap_hom_app : ∀ {c c'} (f : c ⟶ c') x,
-      fibMap ((hom f).app x) ≍ 𝟙 ((F.map f).toFunctor.obj x)) :
+    (fibMap_hom_app : ∀ {c c'} (f : c ⟶ c') x, fibMap ((hom f).app x) ≍ 𝟙 ((F.map f).toFunctor.obj x)) :
     ∫ F ≅≅ E where
   hom := functorFrom fib hom hom_id hom_comp
   inv := functorTo A fibObj fibMap map_id map_comp
@@ -1453,7 +1389,8 @@ def functorIsoFrom (fib_comp : ∀ c, fib c ⋙ A = ι F c ⋙ forget F)
       apply FunctorTo.hext
       · simp only [Functor.assoc, functorTo_forget, Functor.id_comp, fib_comp]
       · apply fibObj_fib_obj
-      · simp only [comp_obj, comp_map, functorTo_map_fiber, id_obj, id_map, ι_map_fiber]
+      · simp only [comp_obj, functorTo_obj_base, comp_map, functorTo_map_base, functorTo_obj_fiber,
+          functorTo_map_fiber, id_obj, ι_obj_base, id_map, ι_map_base, ι_obj_fiber, ι_map_fiber]
         intro x y f
         rw! [eqToHom_comp_heq, heq_cast_iff_heq]
         apply fibMap_fib_map
@@ -1479,33 +1416,27 @@ end
 
 end FunctorFrom
 
--- Normalize wrapped Cat projections in the inclusion naturality equation.
 set_option backward.isDefEq.respectTransparency false in
-/-- The fiber inclusion `ι F c` composed with `map α` is isomorphic to
-`(α.app c).toFunctor ⋙ ι F' c`.
--/
+/-- The fiber inclusion `ι F c` composed with `map α` is isomorphic to `α.app c ⋙ ι F' c`. -/
 @[simps!]
 def ιCompMap {F' : C ⥤ Cat} (α : F ⟶ F') (c : C) : ι F c ⋙ map α ≅ (α.app c).toFunctor ⋙ ι F' c :=
   NatIso.ofComponents (fun X => CategoryTheory.Iso.refl _) (fun f => by
     simp only [CategoryTheory.Iso.refl_hom, Category.comp_id]
     apply Hom.ext <;> simp [map, functorTo, ι, forget])
 
-lemma ι_comp_map {F' : C ⥤ Cat} (α : F ⟶ F') (c : C) :
-    ι F c ⋙ map α = (α.app c).toFunctor ⋙ ι F' c :=
+lemma ι_comp_map {F' : C ⥤ Cat} (α : F ⟶ F') (c : C) : ι F c ⋙ map α = (α.app c).toFunctor ⋙ ι F' c :=
   Functor.ext_of_iso (ιCompMap ..) (by intro; rfl)
 
 section AsSmall
 
 attribute [-simp] AsSmall.down_obj AsSmall.down_map
 
--- Normalize the wrapped Cat projections in the dependent transport equations.
 set_option backward.isDefEq.respectTransparency false in
 /-- The inverse functor to build the equivalence `compAsSmallFunctorEquivalence`. -/
 @[simp] def compAsSmallFunctorEquivalenceInverse :
     ∫ F ⥤ ∫(F ⋙ Cat.asSmallFunctor.{w}) :=
   functorTo (forget _) (fun X => (AsSmall.up.obj X.fiber)) (fun f => (AsSmall.up.map f.fiber))
-  (by intro X; simp [eqToHom_map])
-  (by intros; simp [Functor.map_comp, eqToHom_map, Cat.asSmallFunctor, forget])
+  (by intro X; simp [eqToHom_map]) (by intros; simp [Functor.map_comp, eqToHom_map, Cat.asSmallFunctor, forget])
 
 set_option backward.isDefEq.respectTransparency false in
 /-- The functor to build the equivalence `compAsSmallFunctorEquivalence`. -/
@@ -1545,17 +1476,17 @@ namespace AsSmall
   AsSmall.up.map (AsSmall.down.map f) = f := rfl
 
 theorem comp_up_inj {C : Type u} [Category.{v} C]
-    {D : Type u₁} [Category.{v₁} D] {F G : C ⥤ D}
+  {D : Type u₁} [Category.{v₁} D] {F G : C ⥤ D}
     (h : F ⋙ (AsSmall.up : D ⥤ AsSmall.{w} D) = G ⋙ AsSmall.up) : F = G := by
   have h' := congrArg (fun H : C ⥤ AsSmall.{w} D => H ⋙ AsSmall.down) h
   change F = G at h'
   exact h'
 
 theorem comp_down_inj {C : Type u} [Category.{v} C]
-    {D : Type u₁} [Category.{v₁} D]
+  {D : Type u₁} [Category.{v₁} D]
     {F G : C ⥤ AsSmall.{w} D}
-    (h : F ⋙ AsSmall.down = G ⋙ AsSmall.down) :
-    F = G := by
+    (h : F ⋙ AsSmall.down = G ⋙ AsSmall.down)
+    : F = G := by
   have h' := congrArg (fun H : C ⥤ D => H ⋙ (AsSmall.up : D ⥤ AsSmall.{w} D)) h
   change F = G at h'
   exact h'
@@ -1574,7 +1505,6 @@ instance {C : Type u} [Category.{v} C] :
 
 end AsSmall
 
--- Allow simplification to unfold the bundled Cat functors in the naturality proof.
 set_option backward.isDefEq.respectTransparency false in
 variable {F G} in
 /-- Mapping a Grothendieck construction along the whiskering of any natural transformation
@@ -1587,8 +1517,10 @@ def mapWhiskerRightAsSmallFunctor (α : F ⟶ G) :
   NatIso.ofComponents
     (fun X => CategoryTheory.Iso.refl _)
     (fun f => by
-      simp only [comp_obj, comp_map, CategoryTheory.Iso.refl_hom,
-        Category.comp_id, Category.id_comp]
+      simp only [compAsSmallFunctorEquivalence_functor, compAsSmallFunctorEquivalenceFunctor,
+        comp_obj, forget_obj, comp_map, forget_map, compAsSmallFunctorEquivalence_inverse,
+        compAsSmallFunctorEquivalenceInverse, CategoryTheory.Iso.refl_hom, Category.comp_id,
+        Category.id_comp]
       apply Hom.ext <;> simp [compAsSmallFunctorEquivalence,
         compAsSmallFunctorEquivalenceInverse, compAsSmallFunctorEquivalenceFunctor, functorTo, map]
       rfl
@@ -1610,14 +1542,13 @@ def invFiber : y.fiber ⟶ (F.map f.base).toFunctor.obj x.fiber :=
       ← Grothendieck.Hom.comp_base]) ≫
     (F.map f.base).toFunctor.map (CategoryTheory.inv f).fiber
 
--- Normalize dependent transports through the wrapped Cat functor.
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma fiber_comp_invFiber : f.fiber ≫ invFiber f = 𝟙 ((F.map f.base).toFunctor.obj x.fiber) := by
   have h := Functor.Grothendieck.Hom.comp_fiber f (CategoryTheory.inv f)
   rw! [IsIso.hom_inv_id] at h
   have h0 : (F.map (CategoryTheory.inv f).base).toFunctor ⋙ (F.map f.base).toFunctor = 𝟭 _ := by
-    simp [← Cat.comp_eq_comp, ← Functor.map_comp, ← Grothendieck.Hom.comp_base]
+    simp [← Cat.comp_eq_comp, ← Functor.map_comp, ← Grothendieck.Hom.comp_base, Cat.id_eq_id]
   have h1 := Functor.congr_map (F.map f.base).toFunctor h
   simp [← heq_eq_eq, eqToHom_map, ← Functor.comp_map, Functor.congr_hom h0] at h1
   dsimp [invFiber]

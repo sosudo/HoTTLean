@@ -20,7 +20,7 @@ variable {J : Type u₁} [Category.{v₁} J] {K : Type u₂} [Category.{v₂} K]
 variable {C : Type u₃} [Category.{v₃} C]
 
 open CategoryTheory
-open _root_.CategoryTheory.Functor
+open Functor
 
 /-- A `c : RepCone F` is:
 * an object `c.pt` and
@@ -87,8 +87,7 @@ theorem lift''_app_naturality {c d : C} (f : c ⟶ d) :
   ext x
   change yonedaEquiv (lift' P c (yonedaEquiv.symm (s.pt.map f.op x))) =
     t.pt.map f.op (yonedaEquiv (lift' P d (yonedaEquiv.symm x)))
-  rw [yonedaEquiv_naturality, ← lift'_naturality,
-    yonedaEquiv_symm_naturality_left]
+  rw [yonedaEquiv_naturality, ← lift'_naturality, yonedaEquiv_symm_naturality_left]
 
 variable (s)
 
@@ -170,8 +169,7 @@ lemma snd_mk (W : C) (fst : yoneda.obj W ⟶ X) (snd : yoneda.obj W ⟶ Y)
 theorem condition : t.fst ≫ f = t.snd ≫ g :=
   t.pullbackCone.condition
 
-open WalkingSpan.Hom WalkingCospan.Hom
-open WidePullbackShape.Hom WidePushoutShape.Hom Limits.PullbackCone
+open WalkingSpan.Hom WalkingCospan.Hom WidePullbackShape.Hom WidePushoutShape.Hom Limits.PullbackCone
 
 def repIsLimitAux (t : PullbackCone f g) (lift : ∀ s : RepPullbackCone f g, yoneda.obj s.pt ⟶ t.pt)
     (fac_left : ∀ s : RepPullbackCone f g, lift s ≫ t.fst = s.fst)
@@ -186,9 +184,8 @@ def repIsLimitAux (t : PullbackCone f g) (lift : ∀ s : RepPullbackCone f g, yo
       fun j' => WalkingPair.casesOn j' (fac_left s) (fac_right s)
     uniq := uniq }
 
-/-- To show that a `PullbackCone` in a presheaf category constructed using
-`PullbackCone.mk` is a limit cone, it suffices to show its universal property
-among representable cones.
+/-- To show that a `PullbackCone` in a presheaf category constructed using `PullbackCone.mk` is a limit cone,
+  it suffices to show its universal property among representable cones.
 -/
 def RepIsLimit.mk {fst : W ⟶ X} {snd : W ⟶ Y} (eq : fst ≫ f = snd ≫ g)
     (lift : ∀ s : RepPullbackCone f g, yoneda.obj s.pt ⟶ W)
