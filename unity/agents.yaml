@@ -1,0 +1,11 @@
+agents:
+  - name: Terra
+    model: gpt-6.1-terra
+    backend: codex
+    primary: true
+  - name: Luna
+    model: gpt-6-luna
+    backend: codex
+  - name: Sol
+    model: gpt-6.1-sol
+    backend: codex
