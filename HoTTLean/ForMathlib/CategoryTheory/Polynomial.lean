@@ -91,8 +91,8 @@ lemma homEquiv_comp {X X' : Over B} {Y : R.Over ⊤ I}
     homEquiv i p (g ≫ f) =
     (leftAdjoint i p).map g ≫ homEquiv i p f := by
   unfold homEquiv
-  dsimp [Trans.trans]
-  erw [pushforward.homEquiv_comp, pullback.homEquiv_comp]
+  dsimp only [Trans.trans, Equiv.trans_apply, leftAdjoint, Functor.comp_map]
+  rw [pushforward.homEquiv_comp, pullback.homEquiv_comp]
 
 lemma homEquiv_map_comp {X : Over B} {Y Y' : R.Over ⊤ I}
     (f : X ⟶ (MorphismProperty.Over.forget R ⊤ B).obj ((partialRightAdjoint i p).obj Y))
@@ -100,8 +100,8 @@ lemma homEquiv_map_comp {X : Over B} {Y Y' : R.Over ⊤ I}
     homEquiv i p (f ≫ (MorphismProperty.Over.forget R ⊤ B).map ((partialRightAdjoint i p).map g)) =
     homEquiv i p f ≫ (MorphismProperty.Over.forget R ⊤ I).map g := by
   unfold homEquiv
-  dsimp [Trans.trans]
-  erw [pushforward.homEquiv_map_comp, pullback.homEquiv_map_comp]
+  dsimp only [Trans.trans, Equiv.trans_apply, partialRightAdjoint, Functor.comp_map]
+  rw [pushforward.homEquiv_map_comp, pullback.homEquiv_map_comp]
 
 lemma homEquiv_symm_comp {X : Over B} {Y Y' : R.Over ⊤ I}
     (f : (leftAdjoint i p).obj X ⟶ (MorphismProperty.Over.forget R ⊤ I).obj Y) (g : Y ⟶ Y') :
@@ -109,16 +109,16 @@ lemma homEquiv_symm_comp {X : Over B} {Y Y' : R.Over ⊤ I}
       (MorphismProperty.Over.forget R ⊤ B).map ((partialRightAdjoint i p).map g) =
     (homEquiv i p).symm (f ≫ (MorphismProperty.Over.forget R ⊤ I).map g) := by
   unfold homEquiv
-  dsimp [Trans.trans]
-  erw [pushforward.homEquiv_symm_comp, pullback.homEquiv_symm_comp]
+  dsimp only [Trans.trans, Equiv.symm_trans_apply, partialRightAdjoint, Functor.comp_map]
+  rw [pushforward.homEquiv_symm_comp, pullback.homEquiv_symm_comp]
 
 lemma homEquiv_comp_symm {X X' : Over B} {Y : R.Over ⊤ I}
     (f : (leftAdjoint i p).obj X' ⟶ (MorphismProperty.Over.forget R ⊤ I).obj Y) (g : X ⟶ X') :
     g ≫ (homEquiv i p).symm f =
     (homEquiv i p).symm ((leftAdjoint i p).map g ≫ f) := by
   unfold homEquiv
-  dsimp [Trans.trans]
-  erw [pushforward.homEquiv_comp_symm, pullback.homEquiv_comp_symm]
+  dsimp only [Trans.trans, Equiv.symm_trans_apply, leftAdjoint, Functor.comp_map]
+  rw [pushforward.homEquiv_comp_symm, pullback.homEquiv_comp_symm]
 
 /-- The counit of the partial adjunction is given by evaluating the equivalence of hom-sets
 at the identity: `counit : i_! p^* p_* i^* => Over.forget : R.Over ⊤ I ⥤ Over I`. -/
@@ -390,7 +390,8 @@ lemma snd_eq (pair : Γ ⟶ (MorphismProperty.Over.forget R ⊤ O).obj (P @ X)) 
   apply (homEquiv P.i P.p).symm.injective
   dsimp [snd]
   rw [Equiv.symm_apply_apply]
-  erw [← homEquiv_comp_symm]
+  change _ = (homEquiv P.i P.p).symm ((leftAdjoint P.i P.p).map _ ≫ sndProj P X)
+  rw [← homEquiv_comp_symm]
   simp [sndProj, counit]
 
 /-- Construct a morphism into `(P @ X).toComma` from a pair of morphisms. -/
@@ -443,7 +444,7 @@ lemma eta (pair : Γ ⟶ (MorphismProperty.Over.forget R ⊤ O).obj (P @ X)) :
     mk (fst pair) (by simp) (snd pair) = pair := by
   ext
   dsimp [mk, snd]
-  erw [Equiv.symm_apply_apply]
+  simp only [CategoryTheory.Over.eqToHom_left, Equiv.symm_apply_apply]
   simp
 
 end Equiv
@@ -1434,8 +1435,7 @@ abbrev mkAux (b : Γ ⟶ B) (x : pullback b P.p ⟶ X) :
   Over.homMk x (isTerminal.hom_ext ..)
 
 def mk (b : Γ ⟶ B) (x : pullback b P.p ⟶ X) : Γ ⟶ P @ X :=
-  (MvPoly.Equiv.mk (P := P.mvPoly) (Γ := Over.mk (isTerminal.from Γ))
-    (Over.mk b) (by congr; apply isTerminal.hom_ext) (mkAux b x)).left
+  ((PolynomialPartialAdjunction.homEquiv P.mvPoly.i P.mvPoly.p).symm (mkAux b x)).left
 
 def mk' (b : Γ ⟶ B) {pb f g} (H : IsPullback (P := pb) f g b P.p) (x : pb ⟶ X) : Γ ⟶ P @ X :=
   mk b (H.isoPullback.inv ≫ x)
@@ -1444,14 +1444,11 @@ theorem mk_eq_mk' (b : Γ ⟶ B) (x : pullback b P.p ⟶ X) :
     mk b x = mk' b (.of_hasPullback ..) x := by
   simp [mk']
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma fst_mk (b : Γ ⟶ B) (x : pullback b P.p ⟶ X) :
-    fst (mk b x) = b := by
-  dsimp [fst, mk]
-  rw! (castMode := .all) [MvPoly.Equiv.fst_mk]
-  simp [← heq_eq_eq]
-  rfl
+    fst (mk b x) = b :=
+  CategoryTheory.Over.w
+    ((PolynomialPartialAdjunction.homEquiv P.mvPoly.i P.mvPoly.p).symm (mkAux b x))
 
 @[simp]
 lemma fst_mk' (b : Γ ⟶ B) {pb f g} (H : IsPullback (P := pb) f g b P.p) (x : pb ⟶ X) :
@@ -1489,35 +1486,84 @@ lemma snd'_eq_snd' (pair : Γ ⟶ P @ X) {pb f g} (H : IsPullback (P := pb) f g 
   congr 2
   ext <;> simp
 
-set_option backward.isDefEq.respectTransparency false in
+lemma snd_mk_eq (b : Γ ⟶ B) (x : pullback b P.p ⟶ X) :
+    snd (mk b x) =
+      pullback.map (fst (mk b x)) P.p b P.p (𝟙 Γ) (𝟙 E) (𝟙 B)
+        (by simp [fst_mk]) (by simp) ≫ x := by
+  let m := (PolynomialPartialAdjunction.homEquiv P.mvPoly.i P.mvPoly.p).symm (mkAux b x)
+  let φ : Over.mk (fst (mk b x)) ⟶ Over.mk b :=
+    Over.homMk (𝟙 Γ) (by dsimp; rw [Category.id_comp, fst_mk])
+  let hmk : Over.mk (fst (mk b x)) ⟶
+      (MorphismProperty.Over.forget R ⊤ B).obj (P.mvPoly.fstProj (toOverTerminal.obj X)) :=
+    Over.homMk (mk b x) rfl
+  have hm : hmk = φ ≫ m := by
+    ext
+    exact (Category.id_comp _).symm
+  have h := congrArg CommaMorphism.left <|
+    (congrArg (PolynomialPartialAdjunction.homEquiv P.mvPoly.i P.mvPoly.p) hm).trans
+      (PolynomialPartialAdjunction.homEquiv_comp P.mvPoly.i P.mvPoly.p m φ)
+  change snd (mk b x) =
+    ((PolynomialPartialAdjunction.leftAdjoint P.mvPoly.i P.mvPoly.p).map φ).left ≫
+      ((PolynomialPartialAdjunction.homEquiv P.mvPoly.i P.mvPoly.p) m).left at h
+  rw [Equiv.apply_symm_apply] at h
+  refine h.trans ?_
+  have hφ : ((PolynomialPartialAdjunction.leftAdjoint P.mvPoly.i P.mvPoly.p).map φ).left =
+      pullback.map (fst (mk b x)) P.p b P.p (𝟙 Γ) (𝟙 E) (𝟙 B)
+        (by simp [fst_mk]) (by simp) := by
+    have hcond : (pullback.fst (fst (mk b x)) P.p ≫ 𝟙 Γ) ≫ b =
+        pullback.snd (fst (mk b x)) P.p ≫ P.p := by
+      rw [Category.assoc, Category.id_comp]
+      exact (congrArg (pullback.fst (fst (mk b x)) P.p ≫ ·) (fst_mk b x).symm).trans
+        pullback.condition
+    apply pullback.hom_ext
+    · change pullback.lift
+          (pullback.fst (fst (mk b x)) P.p ≫ 𝟙 Γ)
+          (pullback.snd (fst (mk b x)) P.p) hcond ≫ pullback.fst b P.p =
+        pullback.map (fst (mk b x)) P.p b P.p (𝟙 Γ) (𝟙 E) (𝟙 B)
+          (by simp [fst_mk]) (by simp) ≫ pullback.fst b P.p
+      simp only [pullback.lift_fst]
+    · change pullback.lift
+          (pullback.fst (fst (mk b x)) P.p ≫ 𝟙 Γ)
+          (pullback.snd (fst (mk b x)) P.p) hcond ≫ pullback.snd b P.p =
+        pullback.map (fst (mk b x)) P.p b P.p (𝟙 Γ) (𝟙 E) (𝟙 B)
+          (by simp [fst_mk]) (by simp) ≫ pullback.snd b P.p
+      simp only [pullback.lift_snd, Category.comp_id]
+  exact congrArg (· ≫ x) hφ
+
 @[simp]
 lemma snd_mk (b : Γ ⟶ B) (x : pullback b P.p ⟶ X) :
     snd (mk b x) = eqToHom (by simp) ≫ x := by
-  have := MvPoly.Equiv.snd_mk (P := P.mvPoly) (Γ := Over.mk (isTerminal.from Γ))
-    (Over.mk b) (by congr; apply isTerminal.hom_ext) (mkAux b x)
-  have h := congr_arg CommaMorphism.left this
-  simp only [Over.comp_left, CategoryTheory.Over.eqToHom_left, mkAux, Over.homMk_left,
-    mvPoly] at h
-  exact h.trans (by rfl)
+  rw [snd_mk_eq, pullback_map_eq_eqToHom (fst_mk b x) rfl]
 
-set_option backward.isDefEq.respectTransparency false in
+lemma snd_mk'_eq (b : Γ ⟶ B) {pb f g} (H : IsPullback (P := pb) f g b P.p) (x : pb ⟶ X) :
+    snd (mk' b H x) =
+      pullback.map (fst (mk' b H x)) P.p b P.p (𝟙 Γ) (𝟙 E) (𝟙 B)
+        (by simp [fst_mk']) (by simp) ≫ H.isoPullback.inv ≫ x :=
+  snd_mk_eq b (H.isoPullback.inv ≫ x)
+
 @[simp]
 lemma snd'_mk' (b : Γ ⟶ B) {pb f g} (H : IsPullback (P := pb) f g b P.p) (x : pb ⟶ X) :
     snd' (mk' b H x) (by rwa [fst_mk']) = x := by
-  simp only [snd', mk', snd_mk]
-  rw! [fst_mk]
-  simp
+  have aux : ∀ (b' : Γ ⟶ B) (hb : b' = b) (H' : IsPullback f g b' P.p),
+      H'.isoPullback.hom ≫ eqToHom (by rw [hb]) ≫ H.isoPullback.inv ≫ x = x := by
+    rintro _ rfl H'
+    simp
+  simp only [snd', snd_mk'_eq, pullback_map_eq_eqToHom (fst_mk' b H x) rfl]
+  exact aux _ (fst_mk' b H x) _
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma snd'_mk'' (b : Γ ⟶ B) {pb f g} (H : IsPullback (P := pb) f g b P.p) (x : pb ⟶ X)
     {pb' f' g'} (H' : IsPullback (P := pb') f' g' (fst (mk' b H x)) P.p := by exact H) :
     snd' (mk' b H x) H' = H.lift f' g' (by rw [fst_mk'] at H'; simp [H'.w]) ≫ x := by
-  simp only [snd', mk', snd_mk]
-  rw! [fst_mk]
-  simp only [← Category.assoc]
-  congr 1
-  apply H.hom_ext <;> simp
+  have aux : ∀ (b' : Γ ⟶ B) (hb : b' = b) (H'' : IsPullback f' g' b' P.p),
+      H''.isoPullback.hom ≫ eqToHom (by rw [hb]) ≫ H.isoPullback.inv ≫ x =
+        H.lift f' g' (by rw [← hb]; exact H''.w) ≫ x := by
+    rintro _ rfl H''
+    simp only [← Category.assoc]
+    congr 1
+    apply H.hom_ext <;> simp
+  simp only [snd', snd_mk'_eq, pullback_map_eq_eqToHom (fst_mk' b H x) rfl]
+  exact aux _ (fst_mk' b H x) _
 
 lemma snd_mk_heq (b : Γ ⟶ B) (x : pullback b P.p ⟶ X) :
     snd (mk b x) ≍ x := by
@@ -1543,22 +1589,25 @@ theorem snd'_comp_right (pair : Γ ⟶ P @ X) (f : X ⟶ Y)
   congr 1
   ext <;> simp
 
-set_option backward.isDefEq.respectTransparency false in
 theorem snd_comp_right (pair : Γ ⟶ P @ X) (f : X ⟶ Y) :
     snd (pair ≫ P.functor.map f) =
       eqToHom (by congr 1; apply fst_comp_right) ≫ snd pair ≫ f := by
-  simp only [snd_eq, assoc, sndProj_comp]
-  conv_rhs => simp only [← Category.assoc]
-  congr 1
-  have : fst (pair ≫ P.functor.map f) = fst pair := by simp [fst_eq]
-  rw! [this]
-  ext <;> simp
+  rw [snd_eq_snd', snd'_comp_right, snd', Category.assoc, ← eqToIso.hom]
+  congr! 2
+  exact IsPullback.isoPullback_eq_eqToIso_left (fst_comp_right pair f) P.p
 
 @[simp]
 lemma eta (pair : Γ ⟶ P @ X) :
     mk (fst pair) (snd pair) = pair := by
-  have := MvPoly.Equiv.eta (P := P.mvPoly) (Γ := Over.mk (isTerminal.from Γ)) (homMk pair)
-  exact congr_arg CommaMorphism.left this
+  dsimp [mk]
+  have h : mkAux (fst pair) (snd pair) =
+      PolynomialPartialAdjunction.homEquiv P.mvPoly.i P.mvPoly.p (Over.homMk pair rfl) := by
+    ext
+    rfl
+  have h' := congrArg
+    (fun k => ((PolynomialPartialAdjunction.homEquiv P.mvPoly.i P.mvPoly.p).symm k).left) h
+  rw [Equiv.symm_apply_apply] at h'
+  exact h'
 
 @[simp]
 lemma eta' (pair : Γ ⟶ P @ X)

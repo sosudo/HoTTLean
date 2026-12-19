@@ -10,7 +10,6 @@ import Mathlib.CategoryTheory.Localization.Predicate
 import Mathlib.CategoryTheory.Monad.Limits
 import Mathlib.CategoryTheory.Category.Cat.Limit
 
-import HoTTLean.ForMathlib.CategoryTheory.Localization.Predicate
 
 /-!
 # Free groupoid on a category
@@ -189,8 +188,8 @@ open Category.FreeGroupoid
 @[simps]
 def free : Cat.{u,u} ⥤ Grpd.{u,u} where
   obj C := Grpd.of <| Category.FreeGroupoid C
-  map {C D} F := map F.toFunctor
-  map_id C := Category.FreeGroupoid.map_id
+  map F := map F.toFunctor
+  map_id _ := Category.FreeGroupoid.map_id
   map_comp F G := Category.FreeGroupoid.map_comp F.toFunctor G.toFunctor
 
 /-- The unit of the free-forgetful adjunction between `Grpd` and `Cat`. -/

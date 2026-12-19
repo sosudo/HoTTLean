@@ -20,7 +20,7 @@ variable {J : Type u₁} [Category.{v₁} J] {K : Type u₂} [Category.{v₂} K]
 variable {C : Type u₃} [Category.{v₃} C]
 
 open CategoryTheory
-open Functor
+open _root_.CategoryTheory.Functor
 
 /-- A `c : RepCone F` is:
 * an object `c.pt` and
@@ -169,7 +169,8 @@ lemma snd_mk (W : C) (fst : yoneda.obj W ⟶ X) (snd : yoneda.obj W ⟶ Y)
 theorem condition : t.fst ≫ f = t.snd ≫ g :=
   t.pullbackCone.condition
 
-open WalkingSpan.Hom WalkingCospan.Hom WidePullbackShape.Hom WidePushoutShape.Hom Limits.PullbackCone
+open WalkingSpan.Hom WalkingCospan.Hom WidePullbackShape.Hom WidePushoutShape.Hom
+  Limits.PullbackCone
 
 def repIsLimitAux (t : PullbackCone f g) (lift : ∀ s : RepPullbackCone f g, yoneda.obj s.pt ⟶ t.pt)
     (fac_left : ∀ s : RepPullbackCone f g, lift s ≫ t.fst = s.fst)
@@ -184,9 +185,8 @@ def repIsLimitAux (t : PullbackCone f g) (lift : ∀ s : RepPullbackCone f g, yo
       fun j' => WalkingPair.casesOn j' (fac_left s) (fac_right s)
     uniq := uniq }
 
-/-- To show that a `PullbackCone` in a presheaf category constructed using `PullbackCone.mk` is a limit cone,
-  it suffices to show its universal property among representable cones.
--/
+/-- To show that a `PullbackCone` in a presheaf category constructed using `PullbackCone.mk`
+  is a limit cone, it suffices to show its universal property among representable cones. -/
 def RepIsLimit.mk {fst : W ⟶ X} {snd : W ⟶ Y} (eq : fst ≫ f = snd ≫ g)
     (lift : ∀ s : RepPullbackCone f g, yoneda.obj s.pt ⟶ W)
     (fac_left : ∀ s : RepPullbackCone f g, lift s ≫ fst = s.fst)
@@ -238,17 +238,27 @@ include lift_naturality in
 lemma lift'.naturality ⦃c d : C⦄ (σ : c ⟶ d) : G.map σ.op ≫ lift'.app lift a b hab c =
     lift'.app lift a b hab d ≫ W.map σ.op := by
   ext x
+  let g : yoneda.obj d ⟶ W := lift (repPullbackCone a b hab d x)
+  have h1 : W.map σ.op (yonedaEquiv g) = yonedaEquiv (yoneda.map σ ≫ g) :=
+    yonedaEquiv_naturality g σ
+  have h2 : yoneda.map σ ≫ g = _ :=
+    lift_naturality (repPullbackCone a b hab d x) σ
+  have h := h1.trans (congrArg (fun α : yoneda.obj c ⟶ W => yonedaEquiv α) h2)
   change yonedaEquiv (lift (repPullbackCone a b hab c (G.map σ.op x))) =
-    W.map σ.op (yonedaEquiv (lift (repPullbackCone a b hab d x)))
-  change yonedaEquiv (lift (repPullbackCone a b hab c (G.map σ.op x))) =
-    W.map σ.op (yonedaEquiv (show yoneda.obj d ⟶ W from lift (repPullbackCone a b hab d x)))
-  erw [yonedaEquiv_naturality, lift_naturality (repPullbackCone a b hab d x) σ]
+    W.map σ.op (yonedaEquiv g)
+  rw [h]
   dsimp only [repPullbackCone, π_app_left, fst_mk, π_app_right, snd_mk]
   congr 3
-  · erw [yonedaEquiv_symm_naturality_left σ]
-    simp
-  · erw [yonedaEquiv_symm_naturality_left σ]
-    simp
+  · have hnat : a.app (Opposite.op c) (G.map σ.op x) =
+        X.map σ.op (a.app (Opposite.op d) x) := by
+      simp
+    exact (congrArg yonedaEquiv.symm hnat).trans
+      (yonedaEquiv_symm_naturality_left σ (x := a.app (Opposite.op d) x)).symm
+  · have hnat : b.app (Opposite.op c) (G.map σ.op x) =
+        Y.map σ.op (b.app (Opposite.op d) x) := by
+      simp
+    exact (congrArg yonedaEquiv.symm hnat).trans
+      (yonedaEquiv_symm_naturality_left σ (x := b.app (Opposite.op d) x)).symm
 
 include lift_naturality in
 def lift' : G ⟶ W where
@@ -262,18 +272,20 @@ def mk : WeakPullback fst snd f g where
   lift a b hab := lift' lift lift_naturality a b hab
   lift_fst' a b hab := by
     ext c x
-    dsimp [lift', lift'.app]
-    have h := fac_left (repPullbackCone a b hab (c.unop) x)
-    simp only [π_app_left, π_app_right, repPullbackCone, Opposite.op_unop, fst_mk] at *
-    erw [Equiv.eq_symm_apply] at h
-    exact h
+    let g : yoneda.obj c.unop ⟶ W := lift (repPullbackCone a b hab c.unop x)
+    have h : g ≫ fst = yonedaEquiv.symm (a.app c x) :=
+      fac_left (repPullbackCone a b hab c.unop x)
+    have h' := congrArg (fun α : yoneda.obj c.unop ⟶ X => yonedaEquiv α) h
+    rw [yonedaEquiv_comp, Equiv.apply_symm_apply] at h'
+    exact h'
   lift_snd' a b hab := by
     ext c x
-    dsimp [lift', lift'.app]
-    have h := fac_right (repPullbackCone a b hab (c.unop) x)
-    simp only [π_app_left, π_app_right, repPullbackCone, Opposite.op_unop, snd_mk] at *
-    erw [Equiv.eq_symm_apply] at h
-    exact h
+    let g : yoneda.obj c.unop ⟶ W := lift (repPullbackCone a b hab c.unop x)
+    have h : g ≫ snd = yonedaEquiv.symm (b.app c x) :=
+      fac_right (repPullbackCone a b hab c.unop x)
+    have h' := congrArg (fun α : yoneda.obj c.unop ⟶ Y => yonedaEquiv α) h
+    rw [yonedaEquiv_comp, Equiv.apply_symm_apply] at h'
+    exact h'
 
 end WeakPullback
 

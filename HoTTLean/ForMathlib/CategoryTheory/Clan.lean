@@ -6,7 +6,6 @@ import HoTTLean.ForMathlib.CategoryTheory.Limits.Shapes.Pullback.HasPullback
 import Mathlib.CategoryTheory.Limits.Constructions.Over.Basic
 import HoTTLean.ForMathlib
 import HoTTLean.ForMathlib.CategoryTheory.NatTrans
-import Mathlib.Tactic.DepRewrite
 import Poly.ForMathlib.CategoryTheory.LocallyCartesianClosed.BeckChevalley
 import HoTTLean.ForMathlib.CategoryTheory.Yoneda
 import Poly.ForMathlib.CategoryTheory.LocallyCartesianClosed.Presheaf
@@ -82,9 +81,8 @@ def Over.pullback_obj_chosenTerminal [R.IsStableUnderBaseChange] [R.ContainsIden
     (Over.pullback R ⊤ f).obj (R.chosenTerminal Y) ≅ R.chosenTerminal X :=
   have : HasPullback (𝟙 Y) f := HasPullbacksAlong.hasPullback (𝟙 Y) (R.id_mem Y)
   MorphismProperty.Over.isoMk (IsPullback.id_vert f).isoPullback.symm (by
-    dsimp [Over.pullback, chosenTerminal]
-    erw [(IsPullback.id_vert f).isoPullback_inv_snd]
-    rfl)
+    rw [Over.pullback_obj_hom]
+    exact (IsPullback.id_vert f).isoPullback_inv_snd)
 
 variable [R.HasPullbacks] [R.IsStableUnderBaseChange]
 
@@ -102,9 +100,8 @@ noncomputable def Over.pullbackId (P Q : MorphismProperty C) (X : C)
     (fun A ↦
       let pb : IsPullback (𝟙 A.left) A.hom A.hom (𝟙 X) := IsPullback.id_horiz A.hom
       Over.isoMk pb.isoPullback.symm (by
-        dsimp [Over.pullback]
-        erw [pb.isoPullback_inv_snd]
-        rfl))
+        rw [Over.pullback_obj_hom]
+        exact pb.isoPullback_inv_snd))
     (fun {X_1 Y_1} f => by
       ext
       have hinv (Z : P.Over Q X) :
@@ -113,7 +110,8 @@ noncomputable def Over.pullbackId (P Q : MorphismProperty C) (X : C)
       change ((Over.pullback P Q (𝟙 X)).map f).left ≫
           (IsPullback.id_horiz Y_1.hom).isoPullback.symm.hom =
         (IsPullback.id_horiz X_1.hom).isoPullback.symm.hom ≫ f.left
-      erw [Over.pullback_map_left, hinv Y_1, hinv X_1, pullback.lift_fst])
+      rw [Over.pullback_map_left, hinv Y_1, hinv X_1]
+      exact pullback.lift_fst _ _ _)
 
 /-- The canonical natural isomorphism between iterated pullbacks around a commuting square. -/
 def pullbackPullbackTwoSquare {T : Type u} [Category.{v} T] {R : MorphismProperty T}
@@ -140,22 +138,43 @@ lemma pullbackPullbackTwoSquare_app_left {T : Type u} [Category.{v} T] {R : Morp
   simp only [Over.pullbackComp_inv_app_left, Over.pullbackCongr_inv_app_left,
     Over.pullbackComp_hom_app_left, pullback.congrHom_inv]
   apply pullback.hom_ext
-  · apply pullback.hom_ext
+  · have hL1 : (pullbackLeftPullbackSndIso A.hom g h).inv ≫
+        pullback.fst ((Over.pullback R ⊤ g).obj A).hom h ≫ pullback.fst A.hom g =
+        pullback.fst A.hom (h ≫ g) :=
+      pullbackLeftPullbackSndIso_inv_fst A.hom g h
+    have hL2 : (pullbackLeftPullbackSndIso A.hom g h).inv ≫
+        pullback.fst ((Over.pullback R ⊤ g).obj A).hom h ≫ pullback.snd A.hom g = _ :=
+      pullbackLeftPullbackSndIso_inv_fst_snd A.hom g h
+    have hR1 : pullback.lift (pullback.map ((Over.pullback R ⊤ k).obj A).hom f A.hom g
+          (pullback.fst A.hom k) h k
+          (by rw [Over.pullback_obj_hom]; exact pullback.condition.symm) sq.symm)
+        (pullback.snd ((Over.pullback R ⊤ k).obj A).hom f) (by cat_disch) ≫
+        pullback.fst ((Over.pullback R ⊤ g).obj A).hom h = _ :=
+      pullback.lift_fst _ _ _
+    apply pullback.hom_ext
     · simp only [Category.assoc]
-      erw [pullbackLeftPullbackSndIso_inv_fst, pullback.lift_fst, Category.comp_id,
-        pullback.lift_fst, Category.comp_id, pullback.lift_fst, Category.comp_id,
-        pullbackLeftPullbackSndIso_hom_fst]
+      rw [hL1, ← Category.assoc _ _ (pullback.fst A.hom g), hR1, pullback.lift_fst,
+        Category.comp_id, pullback.lift_fst, Category.comp_id, pullback.lift_fst,
+        Category.comp_id, pullbackLeftPullbackSndIso_hom_fst]
       simp
       rfl
     · simp only [Category.assoc]
-      erw [pullbackLeftPullbackSndIso_inv_fst_snd, pullback.lift_snd_assoc, Category.comp_id,
-        pullback.lift_snd_assoc, Category.comp_id, pullback.lift_snd_assoc, Category.comp_id,
-        pullbackLeftPullbackSndIso_hom_snd_assoc, pullback.lift_fst_assoc, pullback.lift_snd]
-      rfl
-  · simp only [Category.assoc]
-    erw [pullbackLeftPullbackSndIso_inv_snd_snd, pullback.lift_snd, Category.comp_id,
-      pullback.lift_snd, Category.comp_id, pullback.lift_snd, Category.comp_id,
-      pullbackLeftPullbackSndIso_hom_snd, pullback.lift_snd]
+      rw [hL2, ← Category.assoc _ _ (pullback.snd A.hom g), hR1, pullback.lift_snd_assoc,
+        Category.comp_id, pullback.lift_snd_assoc, Category.comp_id, pullback.lift_snd_assoc,
+        Category.comp_id, pullbackLeftPullbackSndIso_hom_snd_assoc]
+      exact (pullback.lift_snd _ _ _).symm
+  · have hL3 : (pullbackLeftPullbackSndIso A.hom g h).inv ≫
+        pullback.snd ((Over.pullback R ⊤ g).obj A).hom h = _ :=
+      pullbackLeftPullbackSndIso_inv_snd_snd A.hom g h
+    have hR2 : pullback.lift (pullback.map ((Over.pullback R ⊤ k).obj A).hom f A.hom g
+          (pullback.fst A.hom k) h k
+          (by rw [Over.pullback_obj_hom]; exact pullback.condition.symm) sq.symm)
+        (pullback.snd ((Over.pullback R ⊤ k).obj A).hom f) (by cat_disch) ≫
+        pullback.snd ((Over.pullback R ⊤ g).obj A).hom h = _ :=
+      pullback.lift_snd _ _ _
+    simp only [Category.assoc]
+    rw [hL3, hR2, pullback.lift_snd, Category.comp_id, pullback.lift_snd, Category.comp_id,
+      pullback.lift_snd, Category.comp_id, pullbackLeftPullbackSndIso_hom_snd]
     rfl
 
 /-- Fixing a commutative square,
@@ -214,41 +233,68 @@ lemma pullbackMapTwoSquare_app_left {T : Type u} [Category.{v} T] (R : MorphismP
   simp only [Over.mapPullbackAdj_counit_app_left, Over.pullback_map_left,
     Over.map_map_left, Over.mapPullbackAdj_unit_app_left, Comma.id_hom,
     CategoryTheory.Comma.id_left, Category.comp_id, Category.id_comp]
-  erw [pullbackPullbackTwoSquare_app_left]
+  rw [pullbackPullbackTwoSquare_app_left]
+  let L : ((Over.pullback R ⊤ f).obj ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A))).left ⟶
+      pullback ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A)).hom h :=
+    pullback.lift
+      (pullback.map ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f
+        ((Over.map ⊤ rk).obj A).hom g (pullback.fst ((Over.map ⊤ rk).obj A).hom k) h k
+        (by rw [Over.pullback_obj_hom]; exact pullback.condition.symm) sq.symm)
+      (pullback.snd ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f) (by cat_disch)
+  let Ffst := pullback.fst ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A)).hom h
+  have h1a : 𝟙 ((Over.pullback R ⊤ h).obj
+      ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A))).left ≫ Ffst = Ffst :=
+    Category.id_comp Ffst
+  have h1b : L ≫ 𝟙 ((Over.pullback R ⊤ h).obj
+      ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A))).left ≫ Ffst = L ≫ Ffst :=
+    congrArg (fun z : pullback ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A)).hom h ⟶
+        ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A)).left => L ≫ z) h1a
   have h1 :
       𝟙 ((Over.pullback R ⊤ f).obj ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A))).left ≫
-        pullback.lift
-            (pullback.map ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f
-              ((Over.map ⊤ rk).obj A).hom g (pullback.fst ((Over.map ⊤ rk).obj A).hom k) h k
-              (by erw [pullback.condition]; rfl) sq.symm)
-            (pullback.snd ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f)
-            (by cat_disch) ≫
+        L ≫
         𝟙 ((Over.pullback R ⊤ h).obj ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A))).left ≫
-        pullback.fst ((Over.pullback R ⊤ g).obj ((Over.map ⊤ rk).obj A)).hom h =
+        Ffst =
       pullback.map ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f
         ((Over.map ⊤ rk).obj A).hom g (pullback.fst ((Over.map ⊤ rk).obj A).hom k) h k
-        (by erw [pullback.condition]; rfl) sq.symm := by
-    erw [Category.id_comp, Category.id_comp, pullback.lift_fst]
+        (by rw [Over.pullback_obj_hom]; exact pullback.condition.symm) sq.symm :=
+    (Category.id_comp _).trans (h1b.trans (pullback.lift_fst _ _ _))
   apply pullback.hom_ext
   · refine (Category.assoc _ _ _).trans ?_
     refine (congr (congrArg (· ≫ ·) rfl) (congr (congrArg (· ≫ ·) h1) rfl)).trans ?_
-    simp only [← Category.assoc]
-    erw [pullback.lift_fst, Category.assoc, pullback.lift_fst]
-    refine (Category.assoc (pullback.lift (pullback.fst A.hom f ≫
-      pullback.lift (𝟙 A.left) A.hom (by simp)) (pullback.snd A.hom f)
-      (by simp [pullback.condition])) _ _).symm.trans ?_
-    erw [pullback.lift_fst]
-    refine (Category.assoc (pullback.fst A.hom f) _ _).trans ?_
-    have hu : (pullback.lift (𝟙 A.left) A.hom
-        (by erw [Over.map_obj_hom]; simp) : A.left ⟶ pullback ((Over.map ⊤ rk).obj A).hom k) ≫
-        pullback.fst ((Over.map ⊤ rk).obj A).hom k = 𝟙 A.left := by
-      erw [pullback.lift_fst]
-    exact congrArg (pullback.fst A.hom f ≫ ·) hu
+    let K := pullback.fst ((Over.map ⊤ rk).obj A).hom k
+    let P1 : pullback A.hom f ⟶
+        pullback ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f :=
+      pullback.lift (pullback.fst A.hom f ≫ pullback.lift (𝟙 A.left) A.hom (by simp))
+        (pullback.snd A.hom f) (by simp [pullback.condition])
+    let M1 : pullback ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f ⟶
+        pullback ((Over.map ⊤ rk).obj A).hom g :=
+      pullback.map ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f
+        ((Over.map ⊤ rk).obj A).hom g K h k
+        (by rw [Over.pullback_obj_hom]; exact pullback.condition.symm) sq.symm
+    let Gfst := pullback.fst ((Over.map ⊤ rk).obj A).hom g
+    have s2 : M1 ≫ Gfst =
+        pullback.fst ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f ≫ K :=
+      pullback.lift_fst _ _ _
+    have s3 : P1 ≫ pullback.fst ((Over.pullback R ⊤ k).obj ((Over.map ⊤ rk).obj A)).hom f =
+        pullback.fst A.hom f ≫ pullback.lift (𝟙 A.left) A.hom (by simp) :=
+      pullback.lift_fst _ _ _
+    have s4 : (pullback.lift (𝟙 A.left) A.hom (by simp [Over.map_obj_hom]) :
+        A.left ⟶ pullback ((Over.map ⊤ rk).obj A).hom k) ≫ K = 𝟙 A.left :=
+      pullback.lift_fst _ _ _
+    have s5 : pullback.map A.hom f (A.hom ≫ k) g (𝟙 A.left) h k
+        (by simp) sq.symm ≫ Gfst = pullback.fst A.hom f ≫ 𝟙 A.left :=
+      pullback.lift_fst _ _ _
+    exact (congrArg (fun z => P1 ≫ z) s2).trans
+      ((Category.assoc P1 _ K).symm.trans
+        ((congrArg (fun z => z ≫ K) s3).trans
+          ((Category.assoc (pullback.fst A.hom f) _ K).trans
+            ((congrArg (fun z => pullback.fst A.hom f ≫ z) s4).trans s5.symm))))
   · refine (Category.assoc _ _ _).trans ?_
     refine (congr (congrArg (· ≫ ·) rfl) (congr (congrArg (· ≫ ·) h1) rfl)).trans ?_
-    erw [pullback.lift_snd]
+    rw [pullback.lift_snd]
     simp only [← Category.assoc]
-    erw [pullback.lift_snd, pullback.lift_snd]
+    rw [pullback.lift_snd]
+    exact (pullback.lift_snd _ _ _).symm
 
 set_option backward.isDefEq.respectTransparency false in
 theorem isCartesian_pullbackMapTwoSquare {T : Type u} [Category.{v} T] (R : MorphismProperty T)
@@ -264,8 +310,8 @@ theorem isCartesian_pullbackMapTwoSquare {T : Type u} [Category.{v} T] (R : Morp
   have (S : R.Over ⊤ Y) : HasPullback (S.hom ≫ k) g :=
     HasPullbacksAlong.hasPullback (S.hom ≫ k) (R.comp_mem _ _ S.prop rk)
   rw [CategoryTheory.IsPullback.flip_iff]
-  dsimp [Over.forget, Comma.forget, CategoryTheory.Over.forget]
-  erw [pullbackMapTwoSquare_app_left, pullbackMapTwoSquare_app_left]
+  dsimp [CategoryTheory.Over.forget]
+  simp only [Over.forget_map_left, pullbackMapTwoSquare_app_left]
   have hp1 : IsPullback (pullback.fst A.hom f)
       (pullback.lift (pullback.fst A.hom f ≫ t.left) (pullback.snd A.hom f)
         (by simp [pullback.condition])) t.left (pullback.fst B.hom f) := by
@@ -302,9 +348,11 @@ theorem isCartesian_pullbackMapTwoSquare {T : Type u} [Category.{v} T] (R : Morp
   · apply pullback.hom_ext <;> simp
   · apply pullback.hom_ext
     · simp only [Over.pullback_map_left, Over.map_map_left]
-      erw [pullback.lift_fst, pullback.lift_fst]; rfl
+      rw [pullback.lift_fst]
+      exact (pullback.lift_fst _ _ _).symm
     · simp only [Over.pullback_map_left, Over.map_map_left]
-      erw [pullback.lift_snd, pullback.lift_snd]; simp; rfl
+      rw [pullback.lift_snd]
+      exact ((pullback.lift_snd _ _ _).trans (Category.comp_id _)).symm
 
 set_option backward.isDefEq.respectTransparency false in
 /--
@@ -341,8 +389,8 @@ instance pullbackMapTwoSquare_isIso {T : Type u} [Category.{v} T] (R : MorphismP
     HasPullbacksAlong.hasPullback (A.hom ≫ k) (R.comp_mem _ _ A.prop rk)
   apply (config := {allowSynthFailures := true}) Functor.ReflectsIsomorphisms.reflects
     (Over.forget _ _ _ ⋙ CategoryTheory.Over.forget _)
-  dsimp [CategoryTheory.Over.forget]
-  erw [pullbackMapTwoSquare_app_left]
+  change IsIso ((R.pullbackMapTwoSquare h f g k rk rh pb.w).app A).left
+  rw [pullbackMapTwoSquare_app_left]
   apply CategoryTheory.IsPullback.pullback.map_isIso_of_pullback_right_of_comm_cube
   · cat_disch
   · assumption

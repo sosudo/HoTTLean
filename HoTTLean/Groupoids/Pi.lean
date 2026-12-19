@@ -766,8 +766,8 @@ lemma strongTrans.twoCell_app_base {x y : Γ} (g : x ⟶ y) (a) :
     ((strongTrans.twoCell B s hs g).app a).base = eqToHom (twoCell_app_base_aux ..) := by
   have := NatTrans.congr_app (PGrpd.mapFiber' hs g).2 a
   simp only [sigma_obj, sigma.fstNatTrans_app, pi_obj_α, Functor.comp_obj,
-    Functor.Groupoidal.forget_obj, IsOverId, Set.mem_ofPred_eq, Functor.whiskerRight_app, forget_map,
-    Category.id_comp, eqToHom_trans, eqToHom_app] at this
+    Functor.Groupoidal.forget_obj, IsOverId, Set.mem_ofPred_eq, Functor.whiskerRight_app,
+    forget_map, Category.id_comp, eqToHom_trans, eqToHom_app] at this
   rw [twoCell, this]
 
 set_option backward.isDefEq.respectTransparency false in
@@ -1101,7 +1101,8 @@ lemma lamObjFiberObjCompSigMap.naturality {x y : Γ} (f : x ⟶ y) {a1 a2 : A.ob
         ≫ (β.map ((ιNatTrans f).app a2)).fiber ≍
         (β.map ((ι A y).map ((A.map f).map h))).base.map (β.map ((ιNatTrans f).app a1)).fiber
         ≫ (β.map ((ι A y).map ((A.map f).map h))).fiber := by
-      simpa [← heq_eq_eq, Grpd.forgetToCat, Functor.comp_obj] using Grothendieck.Hom.congr β_ιNatTrans_naturality
+      simpa [← heq_eq_eq, Grpd.forgetToCat, Functor.comp_obj] using
+        Grothendieck.Hom.congr β_ιNatTrans_naturality
     simp only [sigmaObj, Grpd.coe_of, comp_obj, sigmaMap_obj_base,
       Functor.comp_map, comp_base, sigmaMap_map_base, sigmaMap_obj_fiber, comp_fiber,
       sigmaMap_map_fiber, lamObjFiberObj_map_fiber, map_comp, eqToHom_map, app_fiber_eq,
@@ -1591,7 +1592,8 @@ lemma strongTrans.twoCell_app_inversion {x y} (f : x ⟶ y) (a) :
   simp
 
 lemma mapStrongTrans_obj_inversion_fiber {x y} (f : x ⟶ y) (a) :
-    ((mapStrongTrans B s hs).obj ((A.map f ⋙ ι A y).obj ((A.map (CategoryTheory.inv f)).obj a))).fiber =
+    ((mapStrongTrans B s hs).obj
+      ((A.map f ⋙ ι A y).obj ((A.map (CategoryTheory.inv f)).obj a))).fiber =
     (strongTrans.app B s hs y).obj a := by
   simp only [Functor.comp_obj, mapStrongTrans_obj_base, ι_obj_base, sigma_obj,
     mapStrongTrans_obj_fiber, ι_obj_fiber, Functor.map_inv]

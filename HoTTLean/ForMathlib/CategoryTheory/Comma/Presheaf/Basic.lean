@@ -1,5 +1,4 @@
 import Mathlib.CategoryTheory.Comma.Presheaf.Basic
-import Mathlib.Tactic.DepRewrite
 import HoTTLean.ForMathlib
 import HoTTLean.ForMathlib.CategoryTheory.Adjunction.Basic
 import HoTTLean.ForMathlib.CategoryTheory.Yoneda
@@ -100,14 +99,19 @@ def overYonedaEquivPresheafOver.functorObjMkYonedaIso (B : Over A) :
       (fun {X Y} f => by
         apply ConcreteCategory.hom_ext
         intro a
+        let F : Over A ⥤ CostructuredArrow yoneda (yoneda.obj A) :=
+          Equivalence.inverse costructuredArrowYonedaEquivOver
+        let a' : F.obj X.unop ⟶ F.obj B := a
         change costructuredArrowYonedaEquivOver.fullyFaithfulInverse.homEquiv.symm
-            (inverse.map f.unop ≫ a) =
-          f.unop ≫ costructuredArrowYonedaEquivOver.fullyFaithfulInverse.homEquiv.symm a
+            (F.map f.unop ≫ a') =
+          f.unop ≫ costructuredArrowYonedaEquivOver.fullyFaithfulInverse.homEquiv.symm a'
         apply costructuredArrowYonedaEquivOver.fullyFaithfulInverse.map_injective
-        simp only [Functor.map_comp]
-        erw [Functor.FullyFaithful.homEquiv_symm_apply, Functor.FullyFaithful.homEquiv_symm_apply,
-          Functor.FullyFaithful.map_preimage, Functor.FullyFaithful.map_preimage]
-        rfl)
+        change F.map (costructuredArrowYonedaEquivOver.fullyFaithfulInverse.homEquiv.symm
+            (F.map f.unop ≫ a')) =
+          F.map f.unop ≫ F.map
+            (costructuredArrowYonedaEquivOver.fullyFaithfulInverse.homEquiv.symm a')
+        rw [Functor.FullyFaithful.homEquiv_symm_apply, Functor.FullyFaithful.homEquiv_symm_apply,
+          Functor.FullyFaithful.map_preimage, Functor.FullyFaithful.map_preimage])
 
 /-- Representability of `overYonedaEquivPresheafOver.functor.obj X` via `inverse.op`. -/
 def overYonedaEquivPresheafOver.yonedaObjFunctorObjIso (X : Over y(A)) :

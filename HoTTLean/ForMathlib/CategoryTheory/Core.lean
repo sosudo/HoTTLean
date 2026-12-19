@@ -22,7 +22,8 @@ variable {C : Type u} [Category.{v} C] {D : Type u₁} [Category.{v₁} D]
   subst h
   rfl
 
-def comp_inclusion_injective {l0 l1 : D ⥤ Core C} (hl : l0 ⋙ inclusion C = l1 ⋙ inclusion C) : l0 = l1 := by
+theorem comp_inclusion_injective {l0 l1 : D ⥤ Core C}
+    (hl : l0 ⋙ inclusion C = l1 ⋙ inclusion C) : l0 = l1 := by
   fapply Functor.ext
   · intro x
     ext
@@ -105,7 +106,7 @@ instance {G : Type u} [Groupoid.{v} G] :
 
 end Adjunction
 
-open Functor
+open _root_.CategoryTheory.Functor
 
 instance : IsLeftAdjoint Grpd.forgetToCat :=
   IsLeftAdjoint.mk ⟨ Core.map , ⟨ adjunction ⟩ ⟩
@@ -122,29 +123,27 @@ variable {C : Type u} [Category.{v} C] {D : Type u} [Category.{v} D]
 variable {E : Type*} [Category E] (En : E ⥤ C) (Ew : E ⥤ Core D)
   (hE : En ⋙ F = Ew ⋙ inclusion D)
 
-set_option backward.isDefEq.respectTransparency.types false in
 def lift : E ⥤ Core C where
   obj x := ⟨ En.obj x ⟩
   map {x y} f := ⟨ @asIso _ _ _ _ (En.map f) $ by
-    let f' : F.obj (En.obj x) ≅ F.obj (En.obj y) :=
-      (eqToIso hE).app x ≪≫ (Ew.map f).iso ≪≫ (eqToIso hE.symm).app y
-    have hnat : F.map (En.map f) ≫ _
-      = _ ≫ (inclusion D).map (Ew.map f)
-      := (eqToHom hE).naturality f
-    have h : F.map (En.map f) = f'.hom := by
-      simp only [eqToHom_app, comp_eqToHom_iff] at hnat
-      simp [hnat, f', Core.inclusion]
-    have : IsIso (F.map (En.map f)) := by rw [h]; exact Iso.isIso_hom f'
+    have hnat := (eqToIso hE).hom.naturality f
+    have : IsIso ((Ew ⋙ inclusion D).map f) := (Ew.map f).iso.isIso_hom
+    have hiso : IsIso ((eqToIso hE).hom.app x ≫
+        (Ew ⋙ inclusion D).map f ≫ (eqToIso hE).inv.app y) := inferInstance
+    rw [← Category.assoc, ← hnat, Category.assoc, Iso.hom_inv_id_app,
+      Category.comp_id] at hiso
+    have : IsIso (F.map (En.map f)) := hiso
     exact Functor.ReflectsIsomorphisms.reflects F (En.map f) ⟩
 
-def fac_left : lift F En Ew hE ⋙ inclusion C = En := rfl
+theorem fac_left : lift F En Ew hE ⋙ inclusion C = En := rfl
 
-def fac_right : lift F En Ew hE ⋙ F.core = Ew := by
+theorem fac_right : lift F En Ew hE ⋙ F.core = Ew := by
   apply comp_inclusion_injective
   exact hE
 
 def universal : (lift : E ⥤ Core C) ×' lift ⋙ inclusion C = En ∧ lift ⋙ F.core = Ew ∧
-    ∀ {l0 l1 : E ⥤ Core C}, l0 ⋙ inclusion C = l1 ⋙ inclusion C → l0 ⋙ F.core = l1 ⋙ F.core → l0 = l1 :=
+    ∀ {l0 l1 : E ⥤ Core C}, l0 ⋙ inclusion C = l1 ⋙ inclusion C →
+      l0 ⋙ F.core = l1 ⋙ F.core → l0 = l1 :=
   ⟨ lift F En Ew hE, fac_left _ _ _ _, fac_right _ _ _ _,
     fun hl _ => comp_inclusion_injective hl ⟩
 
@@ -153,7 +152,7 @@ end IsPullback
 variable {C : Type u} [Category.{v} C] {D : Type u} [Category.{v} D]
   (F : C ⥤ D) [F.ReflectsIsomorphisms]
 
-open IsPullback
+open _root_.CategoryTheory.Core.IsPullback
 
 /--
   In the category of categories,

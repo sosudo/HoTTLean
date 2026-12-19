@@ -12,12 +12,13 @@ universe w v u v₁ u₁ v₂ u₂
 noncomputable section
 
 namespace CategoryTheory
-set_option backward.isDefEq.respectTransparency false
 
 attribute [local simp] eqToHom_map Grpd.id_eq_id Grpd.comp_eq_comp Functor.id_comp
 
-open Functor
+open _root_.CategoryTheory.Functor
 
+-- intended to be used with explicit universe parameters
+set_option linter.checkUnivs false in
 abbrev PCat := ∫ 𝟭 Cat.{v,u}
 
 namespace PCat
@@ -61,33 +62,39 @@ theorem comp_map {C D E : PCat} (F : C ⟶ D) (G : D ⟶ E) {X Y : C.base}
 
 @[simp] lemma comp_fiber {C D E : PCat} (F : C ⟶ D) (G : D ⟶ E) :
     (F ≫ G).fiber = G⟱.toFunctor.map F.fiber ≫ G.fiber := by
-  simp
+  rw [Grothendieck.Hom.comp_fiber]
+  exact Category.id_comp _
 
 -- formerly `map_id_point`
 @[simp] theorem map_id_fiber {C : Type u} [Category.{v} C] {F : C ⥤ PCat}
     {x : C} : (F.map (𝟙 x)).fiber =
     eqToHom (by simp) := by
-  rw! [Functor.map_id]
-  simp
+  have h : (F.map (𝟙 x)).fiber = eqToHom (by simp) ≫ 𝟙 (F.obj x).fiber :=
+    Grothendieck.Hom.congr (F.map_id x)
+  rw [Category.comp_id] at h
+  exact h
 
 -- formerly `map_comp_point`
 @[simp] theorem map_comp_fiber {C : Type u} [Category.{v} C] {F : C ⥤ PCat}
     {x y z: C} (f : x ⟶ y) (g : y ⟶ z) : (F.map (f ≫ g)).fiber =
-    eqToHom (by simp) ≫ (F.map g)⟱.toFunctor.map (F.map f).fiber ≫ (F.map g).fiber := by
-  rw! [Functor.map_comp]
-  simp
+    eqToHom (by simp; rfl) ≫ (F.map g)⟱.toFunctor.map (F.map f).fiber ≫ (F.map g).fiber := by
+  have h := Grothendieck.Hom.congr (F.map_comp f g)
+  rw [comp_fiber] at h
+  exact h
 
 /-- This is the proof of equality used in the eqToHom in `PCat.eqToHom_point` -/
 theorem eqToHom_point_aux {P1 P2 : PCat.{v,u}} (eq : P1 = P2) :
     (eqToHom eq)⟱.toFunctor.obj P1.fiber = P2.fiber := by
   subst eq
   simp
+  rfl
 
 /-- This shows that the fiber map of an eqToHom in PCat is an eqToHom-/
 theorem eqToHom_fiber {P1 P2 : PCat.{v,u}} (eq : P1 = P2) :
     (eqToHom eq).fiber = (eqToHom (eqToHom_point_aux eq)) := by
   subst eq
   simp
+  rfl
 
 section
 variable {Γ : Type u₂} [Category.{v₂} Γ]
@@ -109,25 +116,27 @@ def mapFiber {x y : Γ} (f : x ⟶ y) :
 
 -- formerly `mapPoint_id`
 @[simp] theorem mapFiber_id {x} : mapFiber α (𝟙 x) =
-    eqToHom (by simp [mapObjFiber]) := by
-  simp [mapFiber]
+    eqToHom (by simp [mapObjFiber]; rfl) :=
+  map_id_fiber
 
 -- formerly `mapPoint_comp`
 theorem mapFiber_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
-    mapFiber α (f ≫ g) = eqToHom (by simp [mapObjFiber, objFiber])
-      ≫ (α.map g)⟱.toFunctor.map (mapFiber α f) ≫ mapFiber α g := by
-  simp [mapFiber]
+    mapFiber α (f ≫ g) = eqToHom (by simp [mapObjFiber, objFiber]; rfl)
+      ≫ (α.map g)⟱.toFunctor.map (mapFiber α f) ≫ mapFiber α g :=
+  map_comp_fiber f g
 
 theorem mapFiber_inv {x y} (f : x ⟶ y) [IsIso f] :
-    mapFiber α (inv f) = eqToHom (Functor.map_inv α f ▸ rfl) ≫ (inv (α.map f)).fiber := by
-  simp [mapFiber, Functor.Grothendieck.Hom.congr (Functor.map_inv α f)]
+    mapFiber α (inv f) = eqToHom (Functor.map_inv α f ▸ rfl) ≫ (inv (α.map f)).fiber :=
+  Grothendieck.Hom.congr (Functor.map_inv α f)
 
 end
 
 theorem eqToHom_base_map {x y : PCat} (eq : x = y) {a b} (f : a ⟶ b) :
-    (eqToHom eq).base.toFunctor.map f = eqToHom (by simp) ≫ (eqToHom (by simp [eq] : x.base = y.base)).toFunctor.map f ≫ eqToHom (by simp) := by
+    (eqToHom eq).base.toFunctor.map f =
+      eqToHom (by simp) ≫ (eqToHom (by simp [eq] : x.base = y.base)).toFunctor.map f ≫
+        eqToHom (by simp) := by
   cases eq
-  simp
+  exact (by simp : f = 𝟙 a ≫ f ≫ 𝟙 b)
 
 end
 
@@ -146,6 +155,8 @@ end PCat
   the underlying `Grothendieck` definitions
 -/
 
+-- intended to be used with explicit universe parameters
+set_option linter.checkUnivs false in
 abbrev PGrpd := Functor.Grothendieck Grpd.forgetToCat.{v,u}
 
 namespace PGrpd
@@ -194,50 +205,105 @@ theorem comp_map {C D E : PGrpd} (F : C ⟶ D) (G : D ⟶ E) {X Y : C.base}
 -- formerly `comp_point`
 @[simp] lemma comp_fiber {C D E : PGrpd} (F : C ⟶ D) (G : D ⟶ E) :
     (F ≫ G).fiber = G⟱.map F.fiber ≫ G.fiber := by
-  simp [forgetToCat]
+  rw [Grothendieck.Hom.comp_fiber]
+  exact Category.id_comp _
 
 -- formerly `map_id_point`
 @[simp] theorem map_id_fiber {C : Type u} [Category.{v} C] {F : C ⥤ PGrpd}
     {x : C} : (F.map (𝟙 x)).fiber =
     eqToHom (by simp [forgetToCat]) := by
-  rw! [Functor.map_id]
-  simp
+  have h : (F.map (𝟙 x)).fiber = eqToHom (by simp [forgetToCat]) ≫ 𝟙 (F.obj x).fiber :=
+    Grothendieck.Hom.congr (F.map_id x)
+  rw [Category.comp_id] at h
+  exact h
 
 -- formerly `map_comp_point`
 @[simp] theorem map_comp_fiber {C : Type u} [Category.{v} C] {F : C ⥤ PGrpd}
     {x y z: C} (f : x ⟶ y) (g : y ⟶ z) : (F.map (f ≫ g)).fiber =
-    eqToHom (by simp [forgetToCat]) ≫ (F.map g)⟱.map (F.map f).fiber ≫ (F.map g).fiber := by
-  rw! [Functor.map_comp]
-  simp
-  rfl
+    eqToHom (by simp [forgetToCat]; rfl) ≫
+      (F.map g)⟱.map (F.map f).fiber ≫ (F.map g).fiber := by
+  have h := Grothendieck.Hom.congr (F.map_comp f g)
+  rw [comp_fiber] at h
+  exact h
 
 /-- This is the proof of equality used in the eqToHom in `PGrpd.eqToHom_point` -/
 theorem eqToHom_point_aux {P1 P2 : PGrpd.{v,u}} (eq : P1 = P2) :
     (eqToHom eq)⟱.obj P1.fiber = P2.fiber := by
   subst eq
   simp
+  rfl
 
 /-- This shows that the fiber map of an eqToHom in PGrpd is an eqToHom-/
 theorem eqToHom_fiber {P1 P2 : PGrpd.{v,u}} (eq : P1 = P2) :
     (eqToHom eq).fiber = (eqToHom (eqToHom_point_aux eq)) := by
   subst eq
   simp [forgetToCat]
+  rfl
 
 instance : forgetToGrpd.ReflectsIsomorphisms := by
   constructor
   intro A B F hiso
   rcases hiso with ⟨ G , hFG , hGF ⟩
-  use Hom.mk G (G.map (Groupoid.inv F.fiber)
-    ≫ eqToHom (Functor.congr_obj hFG A.fiber))
-  constructor
-  · apply Grothendieck.Hom.ext
-    · simp [Grpd.forgetToCat]
-    · exact hFG
-  · apply Grothendieck.Hom.ext
-    · have := Functor.congr_hom hGF F.fiber
-      simp only [Grpd.comp_eq_comp, Functor.comp_map, forgetToGrpd_map] at this
-      simp [this, Grpd.forgetToCat]
-    · exact hGF
+  let G' : B.base ⟶ A.base := G
+  have hFG' : F.base ≫ G' = 𝟙 A.base := hFG
+  have hGF' : G' ≫ F.base = 𝟙 B.base := hGF
+  let H : B ⟶ A := Hom.mk G' (G'.map (Groupoid.inv F.fiber)
+    ≫ eqToHom (Functor.congr_obj hFG' A.fiber))
+  refine ⟨H, ?_, ?_⟩
+  · apply Grothendieck.Hom.hext
+    · exact hFG'
+    · have hcomp : G'.map F.fiber ≫ G'.map (Groupoid.inv F.fiber) = 𝟙 _ :=
+        (G'.map_comp F.fiber (Groupoid.inv F.fiber)).symm.trans
+          ((congrArg G'.map (Groupoid.comp_inv F.fiber)).trans (G'.map_id _))
+      have h1 : (F ≫ H).fiber = eqToHom (Functor.congr_obj hFG' A.fiber) :=
+        ((comp_fiber F H).trans (Category.assoc _ _ _).symm).trans
+          ((congrArg (· ≫ eqToHom (Functor.congr_obj hFG' A.fiber)) hcomp).trans
+            (Category.id_comp _))
+      have h2 := id_fiber (C := A)
+      exact ((heq_of_eq h1).trans (eqToHom_heq_id_cod _ _ _)).trans (heq_of_eq h2).symm
+  · apply Grothendieck.Hom.hext
+    · exact hGF'
+    · have hmap : F.base.map H.fiber =
+          F.base.map (G'.map (Groupoid.inv F.fiber)) ≫
+            F.base.map (eqToHom (Functor.congr_obj hFG' A.fiber)) :=
+        F.base.map_comp _ _
+      have h0 : F.base.map (G'.map (Groupoid.inv F.fiber)) =
+          eqToHom (Functor.congr_obj hGF' B.fiber) ≫ Groupoid.inv F.fiber ≫
+            eqToHom (Functor.congr_obj hGF' (F.base.obj A.fiber)).symm :=
+        Functor.congr_hom hGF' (Groupoid.inv F.fiber)
+      have heq : F.base.map (eqToHom (Functor.congr_obj hFG' A.fiber)) =
+          eqToHom (congrArg F.base.obj (Functor.congr_obj hFG' A.fiber)) :=
+        eqToHom_map F.base _
+      have hmid : eqToHom (Functor.congr_obj hGF' (F.base.obj A.fiber)).symm ≫
+          eqToHom (congrArg F.base.obj (Functor.congr_obj hFG' A.fiber)) = 𝟙 _ := by
+        simp
+      have s1 : F.base.map H.fiber ≫ F.fiber =
+          (F.base.map (G'.map (Groupoid.inv F.fiber)) ≫
+            F.base.map (eqToHom (Functor.congr_obj hFG' A.fiber))) ≫ F.fiber :=
+        congrArg (· ≫ F.fiber) hmap
+      have s2 : (F.base.map (G'.map (Groupoid.inv F.fiber)) ≫
+            F.base.map (eqToHom (Functor.congr_obj hFG' A.fiber))) ≫ F.fiber =
+          eqToHom (Functor.congr_obj hGF' B.fiber) ≫ Groupoid.inv F.fiber ≫
+            (eqToHom (Functor.congr_obj hGF' (F.base.obj A.fiber)).symm ≫
+              eqToHom (congrArg F.base.obj (Functor.congr_obj hFG' A.fiber))) ≫ F.fiber :=
+        (congrArg (fun z => z ≫ F.fiber) (congrArg₂ (· ≫ ·) h0 heq)).trans
+          ((Category.assoc _ _ _).trans
+            ((Category.assoc _ _ _).trans
+              (congrArg (fun z => eqToHom (Functor.congr_obj hGF' B.fiber) ≫ z)
+                ((Category.assoc _ _ _).trans
+                  (congrArg (fun z => Groupoid.inv F.fiber ≫ z) (Category.assoc _ _ _).symm)))))
+      have s3 : eqToHom (Functor.congr_obj hGF' B.fiber) ≫ Groupoid.inv F.fiber ≫
+            (eqToHom (Functor.congr_obj hGF' (F.base.obj A.fiber)).symm ≫
+              eqToHom (congrArg F.base.obj (Functor.congr_obj hFG' A.fiber))) ≫ F.fiber =
+          eqToHom (Functor.congr_obj hGF' B.fiber) :=
+        (congrArg (fun z => eqToHom (Functor.congr_obj hGF' B.fiber) ≫ Groupoid.inv F.fiber ≫ z)
+          ((congrArg (fun z => z ≫ F.fiber) hmid).trans (Category.id_comp _))).trans
+          ((congrArg (fun z => eqToHom (Functor.congr_obj hGF' B.fiber) ≫ z)
+            (Groupoid.inv_comp F.fiber)).trans (Category.comp_id _))
+      have h1 : (H ≫ F).fiber = eqToHom (Functor.congr_obj hGF' B.fiber) :=
+        (comp_fiber H F).trans (s1.trans (s2.trans s3))
+      have h2 := id_fiber (C := B)
+      exact ((heq_of_eq h1).trans (eqToHom_heq_id_cod _ _ _)).trans (heq_of_eq h2).symm
 
 section
 variable {Γ : Type u₂} [Category.{v₂} Γ]
@@ -263,19 +329,19 @@ def mapFiber {x y : Γ} (f : x ⟶ y) :
 
 -- formerly `mapPoint_id`
 @[simp] theorem mapFiber_id {x} : mapFiber α (𝟙 x) =
-    eqToHom (by simp [mapObjFiber]) := by
-  simp [mapFiber]
+    eqToHom (by simp [mapObjFiber]; rfl) :=
+  map_id_fiber
 
 -- formerly `mapPoint_comp`
 theorem mapFiber_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
     mapFiber α (f ≫ g)
-    = eqToHom (by simp [mapObjFiber, objFiber])
-      ≫ (α.map g)⟱.map (mapFiber α f) ≫ mapFiber α g := by
-  simp [mapFiber]
+    = eqToHom (by simp [mapObjFiber, objFiber]; rfl)
+      ≫ (α.map g)⟱.map (mapFiber α f) ≫ mapFiber α g :=
+  map_comp_fiber f g
 
 theorem mapFiber_naturality {Δ : Type*} [Category Δ] (σ : Δ ⥤ Γ) {x y} (f : x ⟶ y) :
     mapFiber (σ ⋙ α) f = mapFiber α (σ.map f) := by
-  simp [mapFiber]
+  dsimp [mapFiber]
 
 end
 
@@ -304,7 +370,8 @@ def objFiber' (x : Γ) : A.obj x :=
 @[simp] lemma objFiber'_rfl (x : Γ) : objFiber' rfl x = objFiber α x := rfl
 
 @[simp] theorem objFiber'_heq {x} : HEq (PGrpd.objFiber' h x) (α.obj x).fiber := by
-  simp [PGrpd.objFiber', PGrpd.objFiber, Grpd.eqToHom_obj]
+  rw [PGrpd.objFiber', objFiber'EqToHom, Grpd.eqToHom_obj]
+  exact cast_heq _ _
 
 theorem objFiber'_naturality {Δ : Type*} [Category Δ] (σ : Δ ⥤ Γ) {A : Γ ⥤ Grpd.{v₁,u₁}}
     {α : Γ ⥤ PGrpd.{v₁,u₁}} (h : α ⋙ PGrpd.forgetToGrpd = A) (x : Δ) :
@@ -323,36 +390,28 @@ def mapFiber' {x y : Γ} (f : x ⟶ y) :
     (A.map f).obj (objFiber' h x) ⟶ objFiber' h y :=
   mapFiber'EqToHom h f ≫ (objFiber'EqToHom h y).map (α.map f).fiber
 
+@[simp] theorem mapFiber'_rfl {x y : Γ} (f : x ⟶ y) : mapFiber' rfl f = mapFiber α f := by
+  change eqToHom rfl ≫ (𝟭 _).map (α.map f).fiber = (α.map f).fiber
+  simp
+
 @[simp] theorem mapFiber'_id {x} :
     mapFiber' h (𝟙 x) = eqToHom (by simp) := by
   subst h
-  simp only [mapFiber', map_id_fiber]
-  apply eq_of_heq
-  simp [mapFiber'EqToHom]
+  rw [mapFiber'_rfl, mapFiber_id]
+  rfl
 
 @[simp] theorem mapFiber'_heq {x y} (f : x ⟶ y) :
     HEq (PGrpd.mapFiber' h f) (α.map f).fiber := by
-  simp only [PGrpd.mapFiber', mapFiber'EqToHom]
-  aesop_cat
-
-include h in
-theorem mapFiber'_comp_aux0 {z} : Grpd.of ⇓(α.obj z) = A.obj z := by
   subst h
+  rw [mapFiber'_rfl]
   rfl
-
-theorem mapFiber'_comp_aux1 {x y z} (f : x ⟶ y) (g : y ⟶ z) :
-    (A.map (f ≫ g)).obj (objFiber' h x) =
-    (eqToHom (mapFiber'_comp_aux0 h)).obj ((α.map (f ≫ g))⟱.obj ((α.obj x)).fiber) := by
-  subst h
-  simp [objFiber]
 
 theorem mapFiber'_naturality {Δ : Type*} [Category Δ] (σ : Δ ⥤ Γ) {x y} (f : x ⟶ y) :
     @mapFiber' _ _ (σ ⋙ A) (σ ⋙ α) (by rw [Functor.assoc, h]) _ _ f
     = mapFiber' h (σ.map f) := by
-  simp [mapFiber', mapFiber'EqToHom]
-
-@[simp] theorem mapFiber'_rfl {x y : Γ} (f : x ⟶ y) : mapFiber' rfl f = mapFiber α f := by
-  simp [mapFiber', mapFiber, mapFiber'EqToHom]
+  subst h
+  rw [mapFiber'_rfl, mapFiber'_rfl]
+  rfl
 
 theorem mapFiber'_comp'
     {A : Γ ⥤ Grpd.{v₁,u₁}} {α : Γ ⥤ PGrpd.{v₁,u₁}} (h : α ⋙ PGrpd.forgetToGrpd = A)
@@ -360,26 +419,23 @@ theorem mapFiber'_comp'
     (g : y ⟶ z) : mapFiber' h (f ≫ g)
     = eqToHom (by simp) ≫ (A.map g).map (mapFiber' h f) ≫ mapFiber' h g := by
   subst h
-  simp [mapFiber]
-
--- TODO: remove and replace with `mapFiber'_comp'`
-theorem mapFiber'_comp {x y z} (f : x ⟶ y)
-    (g : y ⟶ z) : mapFiber' h (f ≫ g)
-    = eqToHom (by rw [mapFiber'_comp_aux1 h f g]; simp [forgetToCat]) ≫
-    (eqToHom (mapFiber'_comp_aux0 h)).map ((α.map g).base.map (α.map f).fiber)
-    ≫ (eqToHom (mapFiber'_comp_aux0 h)).map (α.map g).fiber := by
-  simp [mapFiber', eqToHom_map, mapFiber'EqToHom]
+  rw [mapFiber'_rfl, mapFiber'_rfl, mapFiber'_rfl, mapFiber_comp]
+  rfl
 
 theorem mapFiber_inv {x y} (f : x ⟶ y) [IsIso f] :
-    mapFiber α (inv f) = eqToHom (Functor.map_inv α f ▸ rfl) ≫ (inv (α.map f)).fiber := by
-  simp [mapFiber, Functor.Grothendieck.Hom.congr (Functor.map_inv α f)]
+    mapFiber α (inv f) = eqToHom (Functor.map_inv α f ▸ rfl) ≫ (inv (α.map f)).fiber :=
+  Grothendieck.Hom.congr (Functor.map_inv α f)
 
 theorem inv_mapFiber_heq {x y} (f : x ⟶ y) [IsIso f] :
     inv (mapFiber α f) ≍ ((α ⋙ forgetToGrpd).map f).map (mapFiber α (inv f)) := by
-  rw [mapFiber_inv]
-  simp [eqToHom_map, mapFiber]
-  rw [Functor.Grothendieck.inv_fiber, Functor.Grothendieck.invFiber]
-  simp [Grpd.forgetToCat]
+  change CategoryTheory.inv (α.map f).fiber ≍
+    (Grpd.forgetToCat.map (α.map f).base).toFunctor.map (α.map (inv f)).fiber
+  have hinv : (α.map (inv f)).fiber =
+      eqToHom (Functor.map_inv α f ▸ rfl) ≫ (CategoryTheory.inv (α.map f)).fiber :=
+    Grothendieck.Hom.congr (Functor.map_inv α f)
+  rw [Functor.Grothendieck.inv_fiber, Functor.Grothendieck.invFiber, hinv,
+    Functor.map_comp, eqToHom_map]
+  exact (eqToHom_comp_heq _ _).trans (eqToHom_comp_heq _ _).symm
 
 end
 

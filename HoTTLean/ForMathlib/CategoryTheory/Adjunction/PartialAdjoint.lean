@@ -27,11 +27,10 @@ structure PartialRightAdjoint (G : F.PartialRightAdjointSource ⥤ C) where
 noncomputable def PartialRightAdjoint.partialRightAdjoint :
     PartialRightAdjoint F (partialRightAdjoint F) where
   repr _ := Functor.representableBy _
-  repr_homEquiv _ _ _ := by
-    simp only [comp_obj, op_obj, yoneda_obj_obj, partialRightAdjoint_map,
-      partialRightAdjointMap, partialRightAdjointHomEquiv]
-    erw [Equiv.apply_symm_apply]
-    rfl
+  repr_homEquiv _ _ f := by
+    change F.partialRightAdjointHomEquiv (F.partialRightAdjointMap f) =
+      F.partialRightAdjointHomEquiv (𝟙 _) ≫ f.hom
+    exact F.partialRightAdjointHomEquiv_map f
 
 /-- A genuine right adjoint restricts to a partial right adjoint. -/
 @[simps]

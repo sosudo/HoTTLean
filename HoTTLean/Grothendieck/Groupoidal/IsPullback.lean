@@ -71,16 +71,6 @@ theorem toPGrpd_forgetToGrpd : toPGrpd A ⋙ PGrpd.forgetToGrpd = forget ⋙ A :
 theorem toPGrpd_forgetToPCat : toPGrpd A ⋙ PGrpd.forgetToPCat = (Grothendieck.toPCat _) :=
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
-/--
-We also provide a definition of `toPGrpd` as the universal lift
-of the pullback `PGrpd`.
--/
-def toPGrpd' : ∫(A) ⥤ PGrpd.{v₁,u₁} :=
-  PGrpd.isPullback.lift (Grothendieck.toPCat (A ⋙ Grpd.forgetToCat)) (forget ⋙ A) (by
-    rw [Grothendieck.toPCat_forgetToCat]
-    rfl)
-
 /--
 The left square is a pullback since the right square and outer square are.
        ∫(A) ------- toPGrpd ---------> PGrpd --------> PCat
@@ -92,22 +82,17 @@ The left square is a pullback since the right square and outer square are.
         v                                 v              v
         Γ--------------A---------------> Grpd --------> Cat
 -/
-def isPullback' : Functor.IsPullback (toPGrpd' A) forget PGrpd.forgetToGrpd A :=
+def isPullback : Functor.IsPullback (toPGrpd A) forget PGrpd.forgetToGrpd A :=
   Functor.IsPullback.Paste.ofRight'
     (Grothendieck.toPCat_forgetToCat _)
     (Grothendieck.isPullback _)
     PGrpd.forgetToPCat_forgetToCat
     PGrpd.isPullback
-    _
-    rfl
-
-theorem toPGrpd_eq_toPGrpd' : toPGrpd A = toPGrpd' A := by
-  apply PGrpd.isPullback.lift_uniq
-  · rfl
-  · rfl
-
-def isPullback : Functor.IsPullback (toPGrpd A) forget PGrpd.forgetToGrpd A :=
-  cast (by rw [toPGrpd_eq_toPGrpd']) (isPullback' A)
+    (toPGrpd A)
+    (by
+      apply PGrpd.isPullback.lift_uniq
+      · rfl
+      · rfl)
 
 /--
 The left square is a pullback since the right square and outer square are.
@@ -169,7 +154,7 @@ def sec : Γ ⥤ ∫(A) :=
     ((sec A α h).map f).fiber = PGrpd.mapFiber' h f :=
   rfl
 
-@[simp] def sec_toPGrpd : sec A α h ⋙ toPGrpd _ = α := by
+@[simp] theorem sec_toPGrpd : sec A α h ⋙ toPGrpd _ = α := by
   apply Grothendieck.FunctorTo.hext
   · rw [Functor.assoc, toPGrpd_forgetToGrpd, sec, ← Functor.assoc, h]
     rfl
@@ -178,7 +163,7 @@ def sec : Γ ⥤ ∫(A) :=
   · intro x y f
     exact PGrpd.mapFiber'_heq h f
 
-@[simp] def sec_forget : sec A α h ⋙ forget = 𝟭 _ :=
+@[simp] theorem sec_forget : sec A α h ⋙ forget = 𝟭 _ :=
   rfl
 
 theorem sec_eq_lift : sec A α h = (isPullback A).lift α (𝟭 _) (by simp [h, Functor.id_comp]) := by

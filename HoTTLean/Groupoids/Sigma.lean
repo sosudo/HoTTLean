@@ -49,7 +49,8 @@ def sigmaMap : sigmaObj B x ⥤ sigmaObj B y :=
 @[simp] theorem sigmaMap_obj_fiber (a) :
     ((sigmaMap B f).obj a).fiber = (B.map ((ιNatTrans f).app a.base)).obj (a.fiber) := rfl
 
-theorem ιNatTrans_app_base (a : sigmaObj B x) : ((ιNatTrans f).app a.base) = homMk f (𝟙 (A.map f).obj a.base) :=
+theorem ιNatTrans_app_base (a : sigmaObj B x) :
+    ((ιNatTrans f).app a.base) = homMk f (𝟙 (A.map f).obj a.base) :=
   rfl
 
 @[simp] theorem sigmaMap_map_base {a b : sigmaObj B x} {p : a ⟶ b} :
@@ -117,7 +118,8 @@ set_option backward.isDefEq.respectTransparency false in
   apply hext
   · simp
   · simp only [sigmaObj, Functor.comp_obj, pre_obj_fiber, map_obj_fiber, Functor.whiskerRight_app,
-      ιNatTrans_comp_app, Functor.map_comp, eqToHom_map, Grpd.comp_eq_comp, Grpd.eqToHom_obj, cast_heq_iff_heq, heq_eq_eq]
+      ιNatTrans_comp_app, Functor.map_comp, eqToHom_map, Grpd.comp_eq_comp, Grpd.eqToHom_obj,
+      cast_heq_iff_heq, heq_eq_eq]
     aesop_cat
 
 set_option backward.isDefEq.respectTransparency false in
@@ -529,7 +531,10 @@ lemma assoc_inv_map_fiber {x y} (f : x ⟶ y) : ((assoc B).inv.map f).fiber =
     eqToHom (by
       simp only [assoc_inv_obj_fiber, sigma_map,
         Functor.comp_map, sigmaMap_obj_fiber]
-      conv => rhs; rw! (transparency := .default) [← Functor.comp_obj, ← Grpd.comp_eq_comp, ← Functor.map_comp]
+      conv =>
+        rhs
+        rw! (transparency := .default)
+          [← Functor.comp_obj, ← Grpd.comp_eq_comp, ← Functor.map_comp]
       rfl) ≫ f.fiber.fiber := by
   simp only [assoc, Functor.Iso.symm_inv]
   rw! (transparency := .default) [functorIsoFrom_hom_map]

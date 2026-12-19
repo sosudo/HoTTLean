@@ -38,22 +38,22 @@ namespace CategoryTheory.Functor
 def Groupoidal {C : Type u₁} [Category.{v₁,u₁} C] (F : C ⥤ Grpd.{v₂,u₂}) :=
   Grothendieck (F ⋙ Grpd.forgetToCat)
 
-namespace Groupoidal
-
-attribute [local simp] Grpd.id_eq_id Grpd.comp_eq_comp Functor.assoc
-
 -- FIXME: maybe move the dsimprocs up into an earlier module so that more files can use them.
 /-- A `dsimp` rule that reduces `𝟭 _ ⋙ F` to `F`
 even if the domain categories are not syntactically equal. -/
-dsimproc Functor.simpIdComp (@Functor.comp _ _ _ _ _ _ (@Functor.id _ _) _) := fun e => do
+dsimproc simpIdComp (@Functor.comp _ _ _ _ _ _ (@Functor.id _ _) _) := fun e => do
   let_expr Functor.comp _ _ _ _ _ _ _ F ← e | return .continue
   return .done F
 
 /-- A `dsimp` rule that reduces `F ⋙ 𝟭 _` to `F`
 even if the codomain categories are not syntactically equal. -/
-dsimproc Functor.simpCompId (@Functor.comp _ _ _ _ _ _ _ (@Functor.id _ _)) := fun e => do
+dsimproc simpCompId (@Functor.comp _ _ _ _ _ _ _ (@Functor.id _ _)) := fun e => do
   let_expr Functor.comp _ _ _ _ _ _ F _ ← e | return .continue
   return .done F
+
+namespace Groupoidal
+
+attribute [local simp] Grpd.id_eq_id Grpd.comp_eq_comp Functor.assoc
 
 scoped prefix:75 "∫ " => Functor.Groupoidal
 
@@ -173,11 +173,11 @@ lemma fiber_eqToHom {X Y : ∫ F} (h : X = Y) :
 
 end
 
-@[simp] lemma Grothendieck.Groupoidal.eta {Γ : Type*} [Category Γ]
+@[simp] lemma eta {Γ : Type*} [Category Γ]
   {A : Γ ⥤ Grpd} (x : ∫(A)) : objMk x.base x.fiber = x :=
   rfl
 
-@[simp] lemma Grothendieck.Groupoidal.Hom.eta {Γ : Type*} [Category Γ]
+@[simp] lemma Hom.eta {Γ : Type*} [Category Γ]
   {A : Γ ⥤ Grpd} {x y : ∫(A)} (f : x ⟶ y) : homMk f.base f.fiber = f :=
   rfl
 
@@ -482,7 +482,7 @@ on `F` supplied as the first argument to `Groupoidal.functorFrom`. -/
 def ιCompFunctorFrom (c : C) : ι F c ⋙ (functorFrom fib hom hom_id hom_comp) ≅ fib c :=
   Grothendieck.ιCompFunctorFrom _ _ _ _ _
 
-def ι_comp_functorFrom (c : C) : ι F c ⋙ (functorFrom fib hom hom_id hom_comp) = fib c :=
+theorem ι_comp_functorFrom (c : C) : ι F c ⋙ (functorFrom fib hom hom_id hom_comp) = fib c :=
   Grothendieck.ι_comp_functorFrom _ _ _ _ _
 
 lemma whiskerRight_ιNatTrans_functorFrom {x y} (f : x ⟶ y) :
@@ -498,7 +498,8 @@ variable {D : Type*} [Category D]
 def fib' (c) : (F ⋙ Grpd.forgetToCat).obj c ⥤ E := fib c
 
 variable {fib} in
-def hom' {c c' : C} (f : c ⟶ c') : fib' fib c ⟶ ((F ⋙ Grpd.forgetToCat).map f).toFunctor ⋙ fib' fib c' :=
+def hom' {c c' : C} (f : c ⟶ c') :
+    fib' fib c ⟶ ((F ⋙ Grpd.forgetToCat).map f).toFunctor ⋙ fib' fib c' :=
   hom f
 
 variable (G : E ⥤ D)
@@ -510,7 +511,8 @@ def functorFromCompFib (c : C) : F.obj c ⥤ D :=
  functorFromCompFib' fib G c
 
 def functorFromCompHom' {c c' : C}  (f : c ⟶ c') :
-    functorFromCompFib' fib G c ⟶ ((F ⋙ Grpd.forgetToCat).map f).toFunctor ⋙ functorFromCompFib' fib G c' :=
+    functorFromCompFib' fib G c ⟶
+      ((F ⋙ Grpd.forgetToCat).map f).toFunctor ⋙ functorFromCompFib' fib G c' :=
   Grothendieck.functorFromCompHom (fib' fib) (hom' hom) _ _
 
 def functorFromCompHom {c c' : C}  (f : c ⟶ c') :
@@ -771,6 +773,13 @@ theorem pre_comp_forget (α : D ⥤ C) (A : C ⥤ Grpd) :
     simp only [Functor.comp_map, pre_map_fiber, ι_map_fiber]
     exact (eqToHom_comp_heq _ _).trans (eqToHom_comp_heq _ _).symm
 
+theorem congr {C : Type u} [Category.{v, u} C] {F : C ⥤ Grpd}
+    {X Y : Groupoidal F} {f g : X ⟶ Y} (h : f = g) :
+    f.fiber = eqToHom (by subst h; rfl) ≫ g.fiber := by
+  subst h
+  dsimp
+  simp
+
 noncomputable section
 
 variable {F} {x y : ∫ F} (f : x ⟶ y) [IsIso f]
@@ -787,13 +796,14 @@ def invFiber : y.fiber ⟶ (F.map f.base).obj x.fiber :=
 
 @[simp]
 lemma invFiber_comp_fiber : invFiber f ≫ f.fiber = 𝟙 _ := by
-  have h := comp_fiber (CategoryTheory.inv f) f
-  rw! [IsIso.inv_hom_id] at h
-  simp [invFiber]
-  convert h.symm
-  · simp
-  · simp
-  · simpa using (eqToHom_heq_id_cod _ _ _).symm
+  have h := Groupoidal.congr (IsIso.inv_hom_id f)
+  simp only [Groupoidal.comp_fiber, Groupoidal.id_fiber] at h
+  have h' := (eqToHom_comp_iff _ _ _).mp h
+  dsimp [invFiber]
+  rw [Category.assoc, h']
+  apply eq_of_heq
+  simp only [eqToHom_comp_heq_iff]
+  apply eqToHom_heq_id_cod
 
 @[simp]
 lemma fiber_comp_invFiber : f.fiber ≫ invFiber f = 𝟙 ((F.map f.base).obj x.fiber) := by
@@ -836,13 +846,6 @@ lemma map_map_eqToHom {α : F ⟶ G} {X Y : ∫(F)} (f : X ⟶ Y) :
   simp only [comp_fiber, fiber_eqToHom, eqToHom_map, eqToHom_trans_assoc]
 
 end
-
-theorem congr {C : Type u} [Category.{v, u} C] {F : C ⥤ Grpd}
-    {X Y : Groupoidal F} {f g : X ⟶ Y} (h : f = g) :
-    f.fiber = eqToHom (by subst h; rfl) ≫ g.fiber := by
-  subst h
-  dsimp
-  simp
 
 section
 variable {C : Type u} [Category.{v} C] {D : Type u₁} [Category.{v₁} D]
@@ -892,49 +895,47 @@ end
 
 section
 
--- TODO factor through Grothendieck
 lemma eqToHom_eq_homOf_map {Γ : Type*} [Groupoid Γ] {F G : Γ ⥤ Grpd} (h : F = G) :
     eqToHom (by rw [h]) = Grpd.homOf (map (eqToHom h)) := by
   subst h
   change 𝟭 (∫ F) = map (𝟙 F)
   exact map_id_eq.symm
 
--- TODO factor through Grothendieck
 theorem map_eqToHom_heq_id_dom {Γ : Type*} [Category Γ] {A A' : Γ ⥤ Grpd}
     (h : A = A') : HEq (map (eqToHom h)) (𝟭 (∫A)) := by
-  subst h
-  simp [map_id_eq]
+  have h0 := Grothendieck.map_eqToHom_heq_id_dom
+    (by rw [h] : A ⋙ Grpd.forgetToCat = A' ⋙ Grpd.forgetToCat)
+  simp only [map, eqToHom_whiskerRight]
+  exact h0
 
--- TODO factor through Grothendieck
 theorem map_eqToHom_heq_id_cod {Γ : Type*} [Category Γ] {A A' : Γ ⥤ Grpd}
     (h : A = A') : HEq (map (eqToHom h)) (𝟭 (∫A')) := by
-  subst h
-  simp [map_id_eq]
+  have h0 := Grothendieck.map_eqToHom_heq_id_cod
+    (by rw [h] : A ⋙ Grpd.forgetToCat = A' ⋙ Grpd.forgetToCat)
+  simp only [map, eqToHom_whiskerRight]
+  exact h0
 
--- TODO factor through Grothendieck
 theorem map_eqToHom_comp_heq {Γ D : Type*} [Category Γ] [Category D] {A A' : Γ ⥤ Grpd}
     (h : A = A') (F : ∫(A') ⥤ D) : HEq (map (eqToHom h) ⋙ F) F := by
-  apply Functor.precomp_heq_of_heq_id
-  · rw [h]
-  · rw [h]
-  · apply map_eqToHom_heq_id_cod
+  have h0 := Grothendieck.map_eqToHom_comp_heq
+    (by rw [h] : A ⋙ Grpd.forgetToCat = A' ⋙ Grpd.forgetToCat) F
+  simp only [map, eqToHom_whiskerRight]
+  exact h0
 
--- TODO factor through Grothendieck
 theorem comp_map_eqToHom_heq {Γ D : Type*} [Category Γ] [Category D] {A A' : Γ ⥤ Grpd}
     (h : A = A') (F : D ⥤ ∫(A)) : HEq (F ⋙ map (eqToHom h)) F := by
-  apply Functor.comp_heq_of_heq_id
-  · rw [h]
-  · rw [h]
-  · apply map_eqToHom_heq_id_dom
+  have h0 := Grothendieck.comp_map_eqToHom_heq
+    (by rw [h] : A ⋙ Grpd.forgetToCat = A' ⋙ Grpd.forgetToCat) F
+  simp only [map, eqToHom_whiskerRight]
+  exact h0
 
--- TODO factor through Grothendieck
 lemma pre_congr_functor {Γ Δ : Type*} [Category Γ] [Category Δ] (σ : Δ ⥤ Γ)
     {F G : Γ ⥤ Grpd} (h : F = G) :
-  map (eqToHom (by rw[← h])) ⋙ pre F σ ⋙ map (eqToHom h) =
-  pre G σ := by
-  subst h
-  simp only [eqToHom_refl, map_id_eq]
-  exact rfl
+    map (eqToHom (by rw[← h])) ⋙ pre F σ ⋙ map (eqToHom h) = pre G σ := by
+  have h0 := Grothendieck.pre_congr_functor σ
+    (by rw [h] : F ⋙ Grpd.forgetToCat = G ⋙ Grpd.forgetToCat)
+  simp only [map, pre, eqToHom_whiskerRight]
+  exact h0
 
 lemma fiber_eqToHom_comp_heq {Γ : Type*} [Category Γ]
     {F : Γ ⥤ Grpd} {x' x y : ∫ F} (h : x' = x) (f : x ⟶ y) :

@@ -26,6 +26,23 @@ variable {X Y Z : T}
 
 section Map
 
+section
+variable {P Q} [Q.IsMultiplicative]
+
+lemma Over.forget_obj_hom {S : T} (X : P.Over Q S) :
+    ((Over.forget P Q S).obj X).hom = X.hom := rfl
+
+lemma Over.forget_obj_left {S : T} (X : P.Over Q S) :
+    ((Over.forget P Q S).obj X).left = X.left := rfl
+
+lemma Over.forget_map_left {S : T} {X Y : P.Over Q S} (f : X ⟶ Y) :
+    ((Over.forget P Q S).map f).left = f.left := rfl
+
+lemma Over.homMk_left {S : T} {A B : P.Over Q S} (f : A.left ⟶ B.left)
+    (w : f ≫ B.hom = A.hom) (hf : Q f) : (Over.homMk f w hf).left = f := rfl
+
+end
+
 lemma Over.forget_preimage {S : T} {X Y : P.Over ⊤ S}
     (g : (Over.forget P ⊤ S).obj X ⟶ (Over.forget P ⊤ S).obj Y) :
     (Functor.FullyFaithful.ofFullyFaithful (Over.forget P ⊤ S)).preimage g =
@@ -116,7 +133,6 @@ section Pullback
 
 variable {P} {Q}
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma Over.pullbackCongr_hom_app_left [Q.IsMultiplicative] [Q.IsStableUnderBaseChange]
     {f g : X ⟶ Y} [P.HasPullbacksAlong f] [P.IsStableUnderBaseChangeAlong f]
@@ -125,9 +141,13 @@ lemma Over.pullbackCongr_hom_app_left [Q.IsMultiplicative] [Q.IsStableUnderBaseC
     ((Over.pullbackCongr (P := P) (Q := Q) h).hom.app A).left =
     (pullback.congrHom rfl h).hom := by
   subst h
-  simp [Over.pullbackCongr]
+  have : ((Over.pullbackCongr (P := P) (Q := Q) (rfl : f = f)).hom.app A).left =
+      (pullback.congrHom (rfl : A.hom = A.hom) (rfl : f = f)).hom := by
+    dsimp [Over.pullbackCongr, Over.isoMk, Comma.isoMk, Comma.isoFromComma,
+      Comma.homFromCommaOfIsIso, Over.pullback, Over.mk]
+    rfl
+  exact this
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma Over.pullbackCongr_inv_app_left [Q.IsMultiplicative] [Q.IsStableUnderBaseChange]
     {f g : X ⟶ Y} [P.HasPullbacksAlong f] [P.IsStableUnderBaseChangeAlong f]
@@ -136,7 +156,12 @@ lemma Over.pullbackCongr_inv_app_left [Q.IsMultiplicative] [Q.IsStableUnderBaseC
     ((Over.pullbackCongr (P := P) (Q := Q) h).inv.app A).left =
     (pullback.congrHom rfl h).inv := by
   subst h
-  simp [Over.pullbackCongr]
+  have : ((Over.pullbackCongr (P := P) (Q := Q) (rfl : f = f)).inv.app A).left =
+      (pullback.congrHom (rfl : A.hom = A.hom) (rfl : f = f)).inv := by
+    dsimp [Over.pullbackCongr, Over.isoMk, Comma.isoMk, Comma.isoFromComma,
+      Comma.homFromCommaOfIsIso, Over.pullback, Over.mk]
+    rfl
+  exact this
 
 end Pullback
 
@@ -147,21 +172,14 @@ variable (f : X ⟶ Y) [P.HasPullbacksAlong f] [P.IsStableUnderBaseChangeAlong f
   [Q.HasOfPostcompProperty Q] (hPf : P f) (hQf : Q f)
   (A : P.Over Q X) (B : P.Over Q Y)
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma Over.mapPullbackAdj_unit_app_left :
     ((Over.mapPullbackAdj P Q f hPf hQf).unit.app A).left =
-    pullback.lift (𝟙 A.left) A.hom (by cat_disch) := by
-  simp only [Over.mapPullbackAdj_unit_app]
-  apply pullback.hom_ext
-  · have h1 : pullback.lift (𝟙 A.left) A.hom (by simp) ≫
-        pullback.fst ((Over.map Q hPf).obj A).hom f = 𝟙 A.left := by
-      simp
-    exact h1.trans (pullback.lift_fst _ _ _).symm
-  · have h2 : pullback.lift (𝟙 A.left) A.hom (by simp) ≫
-        pullback.snd ((Over.map Q hPf).obj A).hom f = A.hom := by
-      simp
-    exact h2.trans (pullback.lift_snd _ _ _).symm
+    pullback.lift (f := ((Over.map Q hPf).obj A).hom) (g := f) (𝟙 A.left) A.hom
+      (by simp [Over.map_obj_hom]; exact Category.id_comp _) := by
+  dsimp [Over.mapPullbackAdj, Over.homMk, Over.pullback, Over.mk, Over.map,
+    Comma.mapRight, Comma.lift]
+  rfl
 
 @[simp]
 lemma Over.mapPullbackAdj_counit_app_left :
@@ -170,18 +188,26 @@ lemma Over.mapPullbackAdj_counit_app_left :
   simp only [Over.mapPullbackAdj_counit_app]
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma Over.mapPullbackAdj_homEquiv_apply_left (g : (Over.map Q hPf).obj A ⟶ B) :
     ((Over.mapPullbackAdj P Q f hPf hQf).homEquiv A B g).left =
-    pullback.lift g.left A.hom (by cat_disch) := by
-  simp only [Adjunction.homEquiv_unit]
-  dsimp [Over.pullback]
+    pullback.lift (f := B.hom) (g := f) g.left A.hom
+      (by have hw := Over.w g; simp [Over.map_obj_hom] at hw; exact hw) := by
+  have h0 : ((Over.mapPullbackAdj P Q f hPf hQf).homEquiv A B g).left =
+      ((Over.mapPullbackAdj P Q f hPf hQf).unit.app A).left ≫
+        ((Over.pullback P Q f).map g).left := by
+    rw [Adjunction.homEquiv_unit]
+    rfl
+  rw [h0, Over.mapPullbackAdj_unit_app_left, Over.pullback_map_left]
   apply pullback.hom_ext
-  · erw [Category.assoc, pullback.lift_fst, Over.mapPullbackAdj_unit_app_left,
-      pullback.lift_fst_assoc, Category.id_comp, pullback.lift_fst]
-  · erw [Category.assoc, pullback.lift_snd, Over.mapPullbackAdj_unit_app_left,
-      pullback.lift_snd, pullback.lift_snd]
+  · exact (Category.assoc _ _ _).trans
+      ((congrArg (_ ≫ ·) (pullback.lift_fst _ _ _)).trans
+      ((Category.assoc _ _ _).symm.trans
+      ((congrArg (· ≫ g.left) (pullback.lift_fst _ _ _)).trans
+      ((Category.id_comp _).trans (pullback.lift_fst _ _ _).symm))))
+  · exact (Category.assoc _ _ _).trans
+      ((congrArg (_ ≫ ·) (pullback.lift_snd _ _ _)).trans
+      ((pullback.lift_snd _ _ _).trans (pullback.lift_snd _ _ _).symm))
 
 @[simp]
 lemma Over.mapPullbackAdj_homEquiv_symm_apply_left (g : A ⟶ (Over.pullback P Q f).obj B) :
@@ -348,18 +374,17 @@ noncomputable def isLimit_forget_pushforward_mapCone
             rw [Category.id_comp, ← s.w φ]
             exact pushforward.homEquiv_map_comp (P := P) (q := q) (s.π.app j) (D.map φ) }
   fac s j := by
-    dsimp
+    dsimp only [Functor.mapCone_π_app]
     change pushforward.homEquiv.symm _ ≫
       (Over.forget P ⊤ S').map ((P.pushforward q).map (c.π.app j)) = s.π.app j
-    rw [pushforward.homEquiv_symm_comp]
-    erw [hc.fac]
+    rw [pushforward.homEquiv_symm_comp, ← Functor.mapCone_π_app (Over.forget P ⊤ S) c j, hc.fac]
     exact pushforward.homEquiv.left_inv (s.π.app j)
   uniq s m hm := by
     apply pushforward.homEquiv.injective
     rw [Equiv.apply_symm_apply]
     apply hc.hom_ext
     intro j
-    erw [hc.fac]
+    rw [hc.fac]
     dsimp
     have h := hm j
     dsimp at h
@@ -449,18 +474,16 @@ lemma pullbackPushforwardAdjunction_unit_app {X : P.Over ⊤ S'} :
     (Over.forget P ⊤ S').map ((pullbackPushforwardAdjunction P f).unit.app X) =
     pushforward.homEquiv.symm (𝟙 ((Over.forget P ⊤ S).obj ((Over.pullback P ⊤ f).obj X))) := by
   rw [pullbackPushforwardAdjunction, Adjunction.mkOfHomEquiv_unit_app]
-  erw [pullbackPushforwardAdjunctionHomEquiv_apply]
-  simp
-  rfl
+  change (Over.forget P ⊤ S').map (pullbackPushforwardAdjunctionHomEquiv X _ (𝟙 _)) = _
+  rw [pullbackPushforwardAdjunctionHomEquiv_apply, Functor.map_id]
 
 @[simp]
 lemma pullbackPushforwardAdjunction_counit_app {Y : P.Over ⊤ S} :
     (Over.forget P ⊤ S).map ((pullbackPushforwardAdjunction P f).counit.app Y) =
     pushforward.homEquiv (𝟙 ((Over.forget P ⊤ S').obj ((P.pushforward f).obj Y))) := by
   rw [pullbackPushforwardAdjunction, Adjunction.mkOfHomEquiv_counit_app]
-  erw [pullbackPushforwardAdjunctionHomEquiv_symm_apply]
-  simp
-  rfl
+  change (Over.forget P ⊤ S).map ((pullbackPushforwardAdjunctionHomEquiv _ Y).symm (𝟙 _)) = _
+  rw [pullbackPushforwardAdjunctionHomEquiv_symm_apply, Functor.map_id]
 
 instance : (pullback P ⊤ f).IsLeftAdjoint :=
   Adjunction.isLeftAdjoint (pullbackPushforwardAdjunction P f)
@@ -556,18 +579,17 @@ noncomputable def Over.isLimit_forget_pullback_mapCone
             rw [Category.id_comp, ← s.w φ]
             exact pullback.homEquiv_map_comp (P := P) i (s.π.app j) (D.map φ) }
   fac s j := by
-    dsimp
+    dsimp only [Functor.mapCone_π_app]
     change (pullback.homEquiv i).symm _ ≫
       (Over.forget P ⊤ S).map ((Over.pullback P ⊤ i).map (c.π.app j)) = s.π.app j
-    rw [pullback.homEquiv_symm_comp]
-    erw [hc.fac]
+    rw [pullback.homEquiv_symm_comp, ← Functor.mapCone_π_app (Over.forget P ⊤ S') c j, hc.fac]
     exact (pullback.homEquiv i).left_inv (s.π.app j)
   uniq s m hm := by
     apply (pullback.homEquiv i).injective
     rw [Equiv.apply_symm_apply]
     apply hc.hom_ext
     intro j
-    erw [hc.fac]
+    rw [hc.fac]
     dsimp
     have h := hm j
     dsimp at h
