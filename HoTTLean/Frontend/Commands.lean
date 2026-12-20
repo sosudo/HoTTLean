@@ -18,63 +18,69 @@ def envDiff (old new : Environment) : Array ConstantInfo := Id.run do
   return ret
 
 /-- Compute the `uMax` bound of an `Axioms` expression without unfolding `max`. -/
-partial def getAxiomsUMax (E : Q(Axioms Name)) : MetaM Q(Nat) := do
+partial def getAxiomsUMaxM (E : Q(Axioms Name)) : TypecheckerM Q(Nat) := do
   match viewAxioms E with
   | .empty u _ =>
-    let ⟨u', _⟩ ← simplifyNat u
+    let ⟨u', _⟩ ← simplifyNatM u
     return u'
-  | .snoc E' _ _ _ _ _ => getAxiomsUMax E'
+  | .snoc E' _ _ _ _ _ => getAxiomsUMaxM E'
   | .withUMax E' u _ =>
-    let u' ← getAxiomsUMax E'
-    let ⟨r, _⟩ ← simplifyNat q(max $u' $u)
+    let u' ← getAxiomsUMaxM E'
+    let ⟨r, _⟩ ← simplifyNatM q(max $u' $u)
     return r
   | .other =>
     if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
       let E' : Q(Axioms Name) ← Lean.Meta.unfoldDefinition E
       have : $E' =Q $E := .unsafeIntro
-      getAxiomsUMax E'
+      getAxiomsUMaxM E'
     else
       return q(($E).uMax)
 
+partial def getAxiomsUMax (E : Q(Axioms Name)) : MetaM Q(Nat) :=
+  TypecheckerM.run (getAxiomsUMaxM E)
+
 /-- Compute a sufficient `uMax` bound for a translated `SynthLean.Expr`,
 handling `CheckedDef.val` and `CheckedAx.val` via their `Axioms.uMax`. -/
-partial def exprUnivMax (e : Q(Expr Name)) : MetaM Q(Nat) := do
+partial def exprUnivMaxM (e : Q(Expr Name)) : TypecheckerM Q(Nat) := do
   match e with
   | ~q(.univ $l) =>
-    let ⟨r, _⟩ ← simplifyNat q($l + 1); return r
+    let ⟨r, _⟩ ← simplifyNatM q($l + 1); return r
   | ~q(.code $A) =>
-    let u ← exprUnivMax A
-    let ⟨r, _⟩ ← simplifyNat q($u + 1); return r
-  | ~q(.ax _ $A) | ~q(.el $A) | ~q(.refl $A) => exprUnivMax A
+    let u ← exprUnivMaxM A
+    let ⟨r, _⟩ ← simplifyNatM q($u + 1); return r
+  | ~q(.ax _ $A) | ~q(.el $A) | ~q(.refl $A) => exprUnivMaxM A
   | ~q(.bvar _) => return q(0)
   | ~q(.pi $A $B) | ~q(.sigma $A $B) | ~q(.lam $A $B) =>
-    let u₁ ← exprUnivMax A
-    let u₂ ← exprUnivMax B
-    let ⟨r, _⟩ ← simplifyNat q(max $u₁ $u₂); return r
+    let u₁ ← exprUnivMaxM A
+    let u₂ ← exprUnivMaxM B
+    let ⟨r, _⟩ ← simplifyNatM q(max $u₁ $u₂); return r
   | ~q(.app $B $f $a) | ~q(.pair $B $f $a) | ~q(.fst $B $f $a) | ~q(.snd $B $f $a)
   | ~q(.Id $B $f $a) =>
-    let u₁ ← exprUnivMax B
-    let u₂ ← exprUnivMax f
-    let u₃ ← exprUnivMax a
-    let ⟨r₁, _⟩ ← simplifyNat q(max $u₂ $u₃)
-    let ⟨r, _⟩ ← simplifyNat q(max $u₁ $r₁); return r
+    let u₁ ← exprUnivMaxM B
+    let u₂ ← exprUnivMaxM f
+    let u₃ ← exprUnivMaxM a
+    let ⟨r₁, _⟩ ← simplifyNatM q(max $u₂ $u₃)
+    let ⟨r, _⟩ ← simplifyNatM q(max $u₁ $r₁); return r
   | ~q(.idRec $t $M $r $u $h) =>
-    let mut acc ← exprUnivMax t
+    let mut acc ← exprUnivMaxM t
     for x in #[M, r, u, h] do
-      let ux ← exprUnivMax x
-      let ⟨m, _⟩ ← simplifyNat q(max $acc $ux)
+      let ux ← exprUnivMaxM x
+      let ⟨m, _⟩ ← simplifyNatM q(max $acc $ux)
       acc := m
     return acc
   | ~q(@CheckedDef.val _ $E' _) =>
-    getAxiomsUMax E'
+    getAxiomsUMaxM E'
   | ~q(@CheckedAx.val _ $E' $ax) =>
-    let u₁ ← getAxiomsUMax E'
+    let u₁ ← getAxiomsUMaxM E'
     let axL : Q(Nat) ← match ← reduceAxProj? q(($ax).l) with
       | some lE => pure lE
       | none => pure q(($ax).l)
-    let ⟨r, _⟩ ← simplifyNat q(max $u₁ $axL)
+    let ⟨r, _⟩ ← simplifyNatM q(max $u₁ $axL)
     return r
   | _ => return q(0)
+
+partial def exprUnivMax (e : Q(Expr Name)) : MetaM Q(Nat) :=
+  TypecheckerM.run (exprUnivMaxM e)
 
 private partial def peelPolyName (cur : Lean.Expr) (acc : List Lean.Expr) :
     MetaM (Option (Name × List Lean.Expr)) := do
@@ -102,13 +108,13 @@ private def axExprOfName (c : Lean.Expr) : MetaM (Option Lean.Expr) := do
   return none
 
 private partial def collectAxDepsFromAxioms (E : Q(Axioms Name)) (acc : Array Lean.Expr)
-    (uMax : Q(Nat)) : MetaM (Array Lean.Expr × Q(Nat)) := do
+    (uMax : Q(Nat)) : TypecheckerM (Array Lean.Expr × Q(Nat)) := do
   match viewAxioms E with
   | .empty u _ =>
-    let ⟨m, _⟩ ← simplifyNat q(max $uMax $u)
+    let ⟨m, _⟩ ← simplifyNatM q(max $uMax $u)
     return (acc, m)
   | .withUMax E' u _ =>
-    let ⟨m, _⟩ ← simplifyNat q(max $uMax $u)
+    let ⟨m, _⟩ ← simplifyNatM q(max $uMax $u)
     collectAxDepsFromAxioms E' acc m
   | .snoc E' _ c _ _ _ =>
     let (acc, uMax) ← collectAxDepsFromAxioms E' acc uMax
@@ -127,7 +133,7 @@ private partial def collectAxDepsFromAxioms (E : Q(Axioms Name)) (acc : Array Le
 /-- Collect all `CheckedAx` terms referenced (directly or transitively through `CheckedDef`
 and `CheckedAx` environments) in a translated `SynthLean.Expr`, in dependency order. -/
 private partial def collectAxDeps (e : Lean.Expr) (acc : Array Lean.Expr)
-    (uMax : Q(Nat)) : MetaM (Array Lean.Expr × Q(Nat)) := do
+    (uMax : Q(Nat)) : TypecheckerM (Array Lean.Expr × Q(Nat)) := do
   if e.isAppOfArity ``CheckedDef.val 3 then
     let args := e.getAppArgs
     let axE : Q(Axioms Name) := args[1]!
@@ -158,7 +164,7 @@ private partial def collectAxDeps (e : Lean.Expr) (acc : Array Lean.Expr)
 with an incomparable symbolic instantiation of the same polymorphic axiom schema. -/
 private partial def proveSnocCompat (E : Q(Axioms Name)) (c : Q(Name))
     (A : Q(Expr Name)) (l : Q(Nat)) :
-    MetaM (Option Q(∀ p, $E $c = some p → p.val = ($A, $l))) := do
+    TypecheckerM (Option Q(∀ p, $E $c = some p → p.val = ($A, $l))) := do
   match viewAxioms E with
   | .empty _ _ =>
     return some q(fun _ hp => nomatch hp)
@@ -168,7 +174,7 @@ private partial def proveSnocCompat (E : Q(Axioms Name)) (c : Q(Name))
     | none => return none
   | .snoc E' l' c' A' A'_cl _ =>
     let some htail ← proveSnocCompat E' c A l | return none
-    let some hhead ← proveCompatEq c c' A' A l' l | return none
+    let some hhead ← proveCompatEqM c c' A' A l' l | return none
     return some q(fun p hp =>
       by_cases (p := $c = $c')
         (fun h =>
@@ -201,14 +207,14 @@ private def reduceAxFields (obj : Lean.Expr) :
 /-- Build the axiom environment `E` (and proof `E.Wf`) for a translated type `T`
 and optional translated value `t`, computing `E.uMax` automatically from `l`, `T`, `t`,
 and all referenced axioms/definitions. -/
-def computeAxioms (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
-    MetaM ((E : Q(Axioms Name)) × Q(($E).Wf)) := do
-  let uT ← exprUnivMax T
-  let ⟨u0, _⟩ ← simplifyNat q(max $l $uT)
+def computeAxiomsM (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
+    TypecheckerM ((E : Q(Axioms Name)) × Q(($E).Wf)) := do
+  let uT ← exprUnivMaxM T
+  let ⟨u0, _⟩ ← simplifyNatM q(max $l $uT)
   let u0 ← match t with
     | some tv =>
-      let ut ← exprUnivMax tv
-      let ⟨m, _⟩ ← simplifyNat q(max $u0 $ut)
+      let ut ← exprUnivMaxM tv
+      let ⟨m, _⟩ ← simplifyNatM q(max $u0 $ut)
       pure m
     | none => pure u0
   let (axList, uMax) ← collectAxDeps T #[] u0
@@ -229,19 +235,19 @@ def computeAxioms (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
       | some (lE, nE, tE) => pure (lE, nE, tE)
       | none => pure (q(($ax).l), q(($ax).name), q(($ax).tp))
     have : $axLRaw =Q ($ax).l := .unsafeIntro
-    let ⟨axL, haxL⟩ ← simplifyNat axLRaw
+    let ⟨axL, haxL⟩ ← simplifyNatM axLRaw
     have : $axName =Q ($ax).name := .unsafeIntro
     have : $axTp =Q ($ax).tp := .unsafeIntro
     have E' : Q(Axioms Name) := E
     have Ewf' : Q(($E').Wf) := Ewf
     let lk ← try
-        some <$> lookupAxiom q($E') axName
+        some <$> lookupAxiomM q($E') axName
       catch _ =>
         pure none
     match lk with
     | some (.inl _) => continue
     | some (.inr get_name) =>
-      let le ← checkAxiomsLe q($axE) q($E')
+      let le ← checkAxiomsLeM q($axE) q($E')
       let axCl : Q(($axTp).isClosed) := q(($ax).wf_tp.isClosed)
       let axWfRaw : Q(WfTp $E' [] $axLRaw $axTp) := q(($ax).wf_tp.of_axioms_le $le)
       let axWf : Q(WfTp $E' [] $axL $axTp) := q($haxL ▸ $axWfRaw)
@@ -252,7 +258,7 @@ def computeAxioms (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
     | none =>
       let some hcompat ← proveSnocCompat q($E') axName axTp axL
         | throwError "could not add axiom '{axExpr}' to environment{indentExpr E'}"
-      let le ← checkAxiomsLe q($axE) q($E')
+      let le ← checkAxiomsLeM q($axE) q($E')
       let axCl : Q(($axTp).isClosed) := q(($ax).wf_tp.isClosed)
       let axWfRaw : Q(WfTp $E' [] $axLRaw $axTp) := q(($ax).wf_tp.of_axioms_le $le)
       let axWf : Q(WfTp $E' [] $axL $axTp) := q($haxL ▸ $axWfRaw)
@@ -261,6 +267,10 @@ def computeAxioms (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
       E := E''
       Ewf := Ewf''
   return ⟨E, Ewf⟩
+
+def computeAxioms (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
+    MetaM ((E : Q(Axioms Name)) × Q(($E).Wf)) :=
+  TypecheckerM.run (computeAxiomsM l T t)
 
 private def mkAxNameExpr (base : Name) (uFVars : Array Lean.Expr) : Q(Name) :=
   uFVars.foldl (fun (acc : Q(Name)) fv =>
@@ -283,15 +293,15 @@ def addCheckedAx (thyEnv : Environment) (ci : AxiomVal)
       catch e =>
         throwError "failed to translate type{Lean.indentExpr ci.type}\nerror: {e.toMessageData}"
 
-    let ⟨axioms, wf_axioms⟩ ← computeAxioms l T none
-    have name : Q(Name) := mkAxNameExpr baseName uFVars
-    let .inr h_get_name ← lookupAxiom q($axioms) q($name)
-      | throwError "internal error: axiom '{ci.name}' has already been added, \
-        but elaboration succeeded"
-    let value ← TypecheckerM.run do
+    let (axioms, value) ← TypecheckerM.run do
+      let ⟨axioms, wf_axioms⟩ ← computeAxiomsM l T none
+      have name : Q(Name) := mkAxNameExpr baseName uFVars
+      let .inr h_get_name ← lookupAxiomM q($axioms) q($name)
+        | throwError "internal error: axiom '{ci.name}' has already been added, \
+          but elaboration succeeded"
       let Twf ← checkTp q($axioms) q($wf_axioms) q([]) q($l) q($T)
       let ⟨vT, vTeq⟩ ← evalTpId q(show TpEnv Lean.Name from []) q($T)
-      pure (q(
+      let val : Q(CheckedAx $axioms) := q(
         { name := $name
           get_name := $h_get_name
           l := $l
@@ -299,7 +309,8 @@ def addCheckedAx (thyEnv : Environment) (ci : AxiomVal)
           nfTp := $vT
           wf_nfTp := $vTeq .nil <| $Twf .nil
         }
-      ) : Q(CheckedAx $axioms))
+      )
+      return (axioms, val)
     let type ← Meta.mkForallFVars uFVars q(CheckedAx $axioms)
     let val ← Meta.mkLambdaFVars uFVars value
 
@@ -332,20 +343,22 @@ def addCheckedDef (thyEnv : Environment) (ci : DefinitionVal) : MetaM Unit := do
         throwError "failed to translate term{Lean.indentExpr ci.value}\nerror: {e.toMessageData}"
     let _ ← equateNat l k
 
-    let ⟨axioms, wf_axioms⟩ ← computeAxioms l T (some t)
-    let value ← TypecheckerM.run do
+    let (axioms, value) ← TypecheckerM.run do
+      let ⟨axioms, wf_axioms⟩ ← computeAxiomsM l T (some t)
       let Twf ← checkTp q($axioms) q($wf_axioms) q([]) q($l) q($T)
       let ⟨vT, vTeq⟩ ← evalTpId q(show TpEnv Lean.Name from []) q($T)
       let twf ← checkTm q($axioms) q($wf_axioms) q([]) q($l) q($vT) q($t)
-      pure (q(
+      let val : Q(CheckedDef $axioms) := q(
+        let hwf_nfTp := $vTeq .nil <| $Twf .nil
         { l := $l
           tp := $T
           nfTp := $vT
-          wf_nfTp := $vTeq .nil <| $Twf .nil
+          wf_nfTp := hwf_nfTp
           val := $t
-          wf_val := $twf .nil <| $vTeq .nil <| $Twf .nil
+          wf_val := $twf .nil hwf_nfTp
         }
-      ) : Q(CheckedDef $axioms))
+      )
+      return (axioms, val)
     let type ← Meta.mkForallFVars uFVars q(CheckedDef $axioms)
     let val ← Meta.mkLambdaFVars uFVars value
 

@@ -57,8 +57,9 @@ elab "#measure" n:ident f:str b:num : command => liftTermElabM do
     let (_, t) ← translateAsTm d.value |>.run env
     pure (l, T, t)
 
-  let axioms : Q(Axioms Name) := q(Axioms.empty Name)
-  have wf_axioms : Q(($axioms).Wf) := q(Axioms.empty_wf Name)
+  let ⟨uMax, _⟩ ← simplifyNat q(max $l (max (Expr.univMax $T) (Expr.univMax $t)))
+  let axioms : Q(Axioms Name) := q(Axioms.empty Name $uMax)
+  have wf_axioms : Q(($axioms).Wf) := q(Axioms.empty_wf Name $uMax)
 
   let ((value, vT, wf_nfTp, wf_val), dt_typecheck) ← timedSection "typechecking" meas do
     TypecheckerM.run do
@@ -116,7 +117,7 @@ elab "#measure" n:ident f:str b:num : command => liftTermElabM do
         sz_deep_val_shared: $(← (ShareCommon.shareCommon' t).numObjs),
         sz_deep_wf_val: $(← wf_val.numObjs),
         sz_deep_wf_val_shared: $(← (ShareCommon.shareCommon' wf_val).numObjs),
-        sz_nfTp_deep: $(← T.numObjs),
+        sz_nfTp_deep: $(← vT.numObjs),
         t_kernel: $dt_kernel,
         t_translate: $dt_translate,
         t_typecheck: $dt_typecheck,

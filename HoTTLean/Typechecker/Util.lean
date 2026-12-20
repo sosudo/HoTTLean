@@ -37,6 +37,8 @@ def tryRunTactic (mvarId : Lean.MVarId) (tac : Lean.Elab.Tactic.TacticM Unit) :
     return none
 
 def proveByOmega (prop : Q(Prop)) : Lean.MetaM Q($prop) := do
+  let saved ← Lean.saveState
+  let savedLog ← Lean.Core.getMessageLog
   let mvar ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar prop
   let needsSimp := (prop.find? fun s =>
     s.isConstOf ``Nat.succ || s.isConstOf ``Nat.zero || s.rawNatLit? == some 0).isSome
@@ -45,8 +47,17 @@ def proveByOmega (prop : Q(Prop)) : Lean.MetaM Q($prop) := do
       Lean.Elab.Tactic.evalTactic (← `(tactic| try simp only [Nat.add_zero, Nat.succ_eq_add_one]))
     Lean.Elab.Tactic.evalTactic (← `(tactic| omega))
   match goals? with
-  | some [] => Lean.instantiateMVars mvar
-  | _ => throwError "failed to prove{Lean.indentExpr prop}"
+  | some [] =>
+    let pf ← Lean.instantiateMVars mvar
+    if !pf.hasSorry && !pf.hasMVar then
+      return pf
+    Lean.restoreState saved
+    Lean.Core.setMessageLog savedLog
+    throwError "failed to prove{Lean.indentExpr prop}"
+  | _ =>
+    Lean.restoreState saved
+    Lean.Core.setMessageLog savedLog
+    throwError "failed to prove{Lean.indentExpr prop}"
 
 theorem max_add_right_eq (a b k : Nat) : max a b + k = max (a + k) (b + k) := by
   induction k with
@@ -207,14 +218,31 @@ private def mkIteEqRight (v : IteMaxZeroView) (hnc : Lean.Expr) : Lean.Expr :=
   Lean.mkAppN (.const ``ite_eq_right [Lean.Level.one])
     #[v.cond, v.inst, hnc, v.alpha, v.tBr, v.eBr]
 
+/-- Fast check for a syntactic `Nat` literal (`rawNatLit`, `Nat.zero`, or `OfNat.ofNat Nat`). -/
+private def isPlainNatLit? (e : Lean.Expr) : Option Nat :=
+  if let some v := e.rawNatLit? then some v
+  else if e.isConstOf ``Nat.zero then some 0
+  else if e.isAppOfArity ``OfNat.ofNat 3 then
+    let args := e.getAppArgs
+    if args[0]! == natExpr &&
+        args[2]!.isAppOfArity ``instOfNatNat 1 &&
+        args[2]!.appArg! == args[1]! then
+      args[1]!.rawNatLit?
+    else none
+  else none
+
 /-- Extract the constant value of a closed `Nat` expression without unfolding fvars. -/
 private def closedNatLit? (e : Lean.Expr) : Lean.MetaM (Option Nat) := do
   if e.isFVar then return none
-  if let some v := e.rawNatLit? then return some v
-  if e.isConstOf ``Nat.zero then return some 0
+  if let some v := isPlainNatLit? e then return some v
   if !e.hasFVar then
     return ← Lean.Meta.evalNat e
   return none
+
+/-- Evaluate a closed `Nat` expression, skipping `whnf` when already a syntactic literal. -/
+private def evalClosedNat? (e : Lean.Expr) : Lean.MetaM (Option Nat) := do
+  if let some v := isPlainNatLit? e then return some v
+  Lean.Meta.evalNat (← Lean.Meta.whnf e)
 
 theorem peel_add_eq {a b k n s : Nat} (hb : a = b + k) (hs : k + n = s) :
     a + n = b + s :=
@@ -254,7 +282,8 @@ private partial def peelAddConst (e : Q(Nat)) : Lean.MetaM (AddConstView e) := d
       let s := v.offset + vn
       let sE : Q(Nat) := mkNatLitQ s
       let kE : Q(Nat) := v.offsetE
-      if ← Lean.Meta.isDefEq q($kE + $n) sE then
+      let litOk := isPlainNatLit? n == some vn
+      if litOk || (← Lean.Meta.isDefEq q($kE + $n) sE) then
         let hs ← Lean.Meta.mkEqRefl q($kE + $n)
         let pf := Lean.mkAppN (.const ``peel_add_eq [])
           #[a, v.base, kE, n, sE, v.eq, hs]
@@ -269,13 +298,10 @@ private partial def peelAddConst (e : Q(Nat)) : Lean.MetaM (AddConstView e) := d
     let s := v.offset + 1
     let sE : Q(Nat) := mkNatLitQ s
     let kE : Q(Nat) := v.offsetE
-    if ← Lean.Meta.isDefEq q($kE + 1) sE then
-      let hs ← Lean.Meta.mkEqRefl q($kE + 1)
-      let pf := Lean.mkAppN (.const ``peel_succ_eq [])
-        #[a, v.base, kE, sE, v.eq, hs]
-      return { base := v.base, offset := s, offsetE := sE, eq := pf }
-    else
-      return { base := e, offset := 0, offsetE := q(0), eq := q((Nat.add_zero $e).symm) }
+    let hs ← Lean.Meta.mkEqRefl q($kE + 1)
+    let pf := Lean.mkAppN (.const ``peel_succ_eq [])
+      #[a, v.base, kE, sE, v.eq, hs]
+    return { base := v.base, offset := s, offsetE := sE, eq := pf }
   return { base := e, offset := 0, offsetE := q(0), eq := q((Nat.add_zero $e).symm) }
 
 /-- View the outer `max` constructor of a `Nat` expression if present. -/
@@ -399,8 +425,7 @@ def proveNatEq? (n m : Q(Nat)) : Lean.MetaM (Option Q($n = $m)) := do
   if ← Lean.Meta.withReducible (Lean.Meta.isDefEq n m) then
     return some (← Lean.Meta.mkEqRefl n)
   if !n.hasFVar && !m.hasFVar then
-    if let (some vn, some vm) :=
-        (← Lean.Meta.evalNat (← Lean.Meta.whnf n), ← Lean.Meta.evalNat (← Lean.Meta.whnf m)) then
+    if let (some vn, some vm) := (← evalClosedNat? n, ← evalClosedNat? m) then
       if vn == vm then
         return some (← Lean.Meta.mkEqRefl n)
       return none
@@ -412,20 +437,33 @@ def proveNatEq? (n m : Q(Nat)) : Lean.MetaM (Option Q($n = $m)) := do
       return some (← Lean.Meta.mkEqRefl n)
   return none
 
+/-- Try to prove `n ≠ m` without invoking `omega` or unfolding `Nat.max`. -/
+def proveNatNe? (n m : Q(Nat)) : Lean.MetaM (Option Q($n ≠ $m)) := do
+  if n == m then return none
+  if !n.hasFVar && !m.hasFVar then
+    if let (some vn, some vm) := (← evalClosedNat? n, ← evalClosedNat? m) then
+      if vn != vm then
+        let pf ← Lean.Meta.mkEqRefl q(decide ($n ≠ $m))
+        return some (← Lean.Meta.mkAppM ``of_decide_eq_true #[pf])
+      return none
+  if let some h ← proveLeMax? q($n + 1) m then
+    return some q(Nat.ne_of_lt $h)
+  if let some h ← proveLeMax? q($m + 1) n then
+    return some q((Nat.ne_of_lt $h).symm)
+  return none
+
 def equateNat (n m : Q(Nat)) : Lean.MetaM Q($n = $m) := do
   if let some pf ← proveNatEq? n m then
     return pf
   if !n.hasFVar && !m.hasFVar then
-    if let (some vn, some vm) :=
-        (← Lean.Meta.evalNat (← Lean.Meta.whnf n), ← Lean.Meta.evalNat (← Lean.Meta.whnf m)) then
+    if let (some vn, some vm) := (← evalClosedNat? n, ← evalClosedNat? m) then
       if vm != vn then throwError "equality does not hold{Lean.indentD ""}{n} = {m}"
       return ← Lean.Meta.mkEqRefl n
   proveByOmega q($n = $m)
 
 def ltNat (n m : Q(Nat)) : Lean.MetaM Q($n < $m) := do
   if !n.hasFVar && !m.hasFVar then
-    if let (some vn, some vm) :=
-        (← Lean.Meta.evalNat (← Lean.Meta.whnf n), ← Lean.Meta.evalNat (← Lean.Meta.whnf m)) then
+    if let (some vn, some vm) := (← evalClosedNat? n, ← evalClosedNat? m) then
       if vm <= vn then throwError "inequality does not hold{Lean.indentD ""}{n} < {m}"
       let pf ← Lean.Meta.mkEqRefl q(decide ($n < $m))
       return ← Lean.Meta.mkAppM ``of_decide_eq_true #[pf]
@@ -441,8 +479,7 @@ def leNat (n m : Q(Nat)) : Lean.MetaM Q($n ≤ $m) := do
     let pf ← Lean.Meta.mkAppM ``Nat.le_refl #[n]
     return pf
   if !n.hasFVar && !m.hasFVar then
-    if let (some vn, some vm) :=
-        (← Lean.Meta.evalNat (← Lean.Meta.whnf n), ← Lean.Meta.evalNat (← Lean.Meta.whnf m)) then
+    if let (some vn, some vm) := (← evalClosedNat? n, ← evalClosedNat? m) then
       if vm < vn then throwError "inequality does not hold{Lean.indentD ""}{n} ≤ {m}"
       let pf ← Lean.Meta.mkEqRefl q(decide ($n ≤ $m))
       return ← Lean.Meta.mkAppM ``of_decide_eq_true #[pf]
@@ -461,7 +498,7 @@ partial def simplifyNat (e : Q(Nat)) : Lean.MetaM ((r : Q(Nat)) × Q($e = $r)) :
   if e.isFVar then
     return ⟨e, q(rfl)⟩
   if !e.hasFVar then
-    if let some v := e.rawNatLit? then
+    if let some v := isPlainNatLit? e then
       let r : Q(Nat) := Lean.mkNatLit v
       return ⟨r, ← Lean.Meta.mkEqRefl e⟩
     if let some v ← Lean.Meta.evalNat (← Lean.Meta.whnf e) then

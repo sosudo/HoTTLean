@@ -180,227 +180,280 @@ private def proveNatArgProjCongr? (lhs rhs : Lean.Expr)
   catch _ =>
     return ← restore
 
-/-- Prove `c' = c` structurally without unfolding `Nat.max`. -/
-private partial def proveNameEq? (c' c : Q(Lean.Name)) :
-    Lean.MetaM (Option Q($c' = $c)) := do
-  let c'r ← reduceNameProj c'
-  let cr ← reduceNameProj c
-  have : $c'r =Q $c' := .unsafeIntro
-  have : $cr =Q $c := .unsafeIntro
-  if c'r == cr then
-    return some (← Lean.Meta.mkEqRefl c'r)
-  if ← Lean.Meta.withReducible (Lean.Meta.isDefEq c'r cr) then
-    return some (← Lean.Meta.mkEqRefl c'r)
-  if (c'r.isAppOfArity ``Lean.Name.mkNum 2 || c'r.isAppOfArity ``Lean.Name.num 2) &&
-      (cr.isAppOfArity ``Lean.Name.mkNum 2 || cr.isAppOfArity ``Lean.Name.num 2) then
-    let a' := c'r.getAppArgs
-    let a := cr.getAppArgs
-    have p' : Q(Lean.Name) := a'[0]!
-    have n' : Q(Nat) := a'[1]!
-    have p : Q(Lean.Name) := a[0]!
-    have n : Q(Nat) := a[1]!
-    if let some hp ← proveNameEq? p' p then
-      if let some hn ← proveNatEq? n' n then
-        have : $c'r =Q Lean.Name.num $p' $n' := .unsafeIntro
-        have : $cr =Q Lean.Name.num $p $n := .unsafeIntro
-        return some q(congrArg₂ Lean.Name.num $hp $hn)
+/-- Peel a `Lean.Name.mkNum` or `Lean.Name.num` application into `(prefix, num)`. -/
+private def peelNumPair (e : Q(Lean.Name)) : Option (Q(Lean.Name) × Q(Nat)) :=
+  if e.isAppOfArity ``Lean.Name.mkNum 2 || e.isAppOfArity ``Lean.Name.num 2 then
+    let args := e.getAppArgs
+    some (args[0]!, args[1]!)
+  else none
+
+private def normalizeNameHead (e : Lean.Expr) : Lean.Expr :=
+  if e.isAppOfArity ``Lean.Name.mkNum 2 then
+    let args := e.getAppArgs
+    Lean.mkApp2 (.const ``Lean.Name.num []) args[0]! args[1]!
+  else e
+
+private theorem name_num_inj_left {p p' : Lean.Name} {n n' : Nat}
+    (h : p.num n = p'.num n') : p = p' :=
+  (Lean.Name.num.inj h).1
+
+private theorem name_num_inj_right {p p' : Lean.Name} {n n' : Nat}
+    (h : p.num n = p'.num n') : n = n' :=
+  (Lean.Name.num.inj h).2
+
+private theorem name_num_ne_left {p p' : Lean.Name} {n n' : Nat}
+    (h : p ≠ p') : p.num n ≠ p'.num n' :=
+  fun he => h (Lean.Name.num.inj he).1
+
+private theorem name_num_ne_right {p p' : Lean.Name} {n n' : Nat}
+    (h : n ≠ n') : p.num n ≠ p'.num n' :=
+  fun he => h (Lean.Name.num.inj he).2
+
+private theorem name_num_ne_of_not_isNum {p : Lean.Name} {n : Nat} {b : Lean.Name}
+    (h : b.isNum = false) : p.num n ≠ b := by
+  intro he; cases he; simp [Lean.Name.isNum] at h
+
+private theorem name_not_isNum_ne_num {a : Lean.Name} {p : Lean.Name} {n : Nat}
+    (h : a.isNum = false) : a ≠ p.num n := by
+  intro he; cases he; simp [Lean.Name.isNum] at h
+
+private def isNumFalseProof? (b : Q(Lean.Name)) :
+    Lean.MetaM (Option Q(($b).isNum = false)) := do
+  let mayReduce :=
+    b.isAppOf ``Lean.Name.str || b.isConstOf ``Lean.Name.anonymous ||
+    b.isAppOf ``Lean.Name.mkStr1 || b.isAppOf ``Lean.Name.mkStr2 ||
+    b.isAppOf ``Lean.Name.mkStr3 || b.isAppOf ``Lean.Name.mkStr4 ||
+    b.isAppOf ``Lean.Name.mkStr5 || b.isAppOf ``Lean.Name.mkStr6 ||
+    b.isAppOf ``Lean.Name.mkStr7 || b.isAppOf ``Lean.Name.mkStr8 ||
+    (!b.hasFVar && !hasMaxNode b)
+  if !mayReduce then return none
+  let saved ← Lean.saveState
+  let savedLog ← Lean.Core.getMessageLog
+  try
+    let v : Q(Bool) ← Lean.Meta.whnf q(($b).isNum)
+    if v.isConstOf ``Bool.false then
+      let pf ← Lean.Meta.mkEqRefl q(($b).isNum)
+      if !pf.hasSorry && !pf.hasMVar then
+        return some pf
+    Lean.restoreState saved
+    Lean.Core.setMessageLog savedLog
     return none
-  if let some h ← proveNatArgProjCongr? c'r cr proveNatEq? then
-    return some h
-  if !(hasMaxNode c'r || hasMaxNode cr) then
-    if ← Lean.Meta.isDefEq c'r cr then
+  catch _ =>
+    Lean.restoreState saved
+    Lean.Core.setMessageLog savedLog
+    return none
+
+/-- Prove `c' = c` structurally without unfolding `Nat.max`. -/
+private partial def proveNameEqM? (c' c : Q(Lean.Name)) :
+    TypecheckerM (Option Q($c' = $c)) := do
+  let key : Lean.ExprStructEq × Lean.ExprStructEq := (⟨c'⟩, ⟨c⟩)
+  if let some res := (← get).proveNameEq?[key]? then return res
+  eventually (fun res =>
+    modify fun st => { st with proveNameEq? := st.proveNameEq?.insert key res }) do
+    let c'r ← reduceNameProj c'
+    let cr ← reduceNameProj c
+    have : $c'r =Q $c' := .unsafeIntro
+    have : $cr =Q $c := .unsafeIntro
+    if c'r == cr then
       return some (← Lean.Meta.mkEqRefl c'r)
-  return none
+    if ← Lean.Meta.withReducible (Lean.Meta.isDefEq c'r cr) then
+      return some (← Lean.Meta.mkEqRefl c'r)
+    if let (some (p', n'), some (p, n)) := (peelNumPair c'r, peelNumPair cr) then
+      if let some hp ← proveNameEqM? p' p then
+        if let some hn ← proveNatEq? n' n then
+          have : $c'r =Q Lean.Name.num $p' $n' := .unsafeIntro
+          have : $cr =Q Lean.Name.num $p $n := .unsafeIntro
+          return some q(congrArg₂ Lean.Name.num $hp $hn)
+      return none
+    if let some h ← proveNatArgProjCongr? c'r cr proveNatEq? then
+      return some h
+    if !(hasMaxNode c'r || hasMaxNode cr) then
+      if ← Lean.Meta.isDefEq c'r cr then
+        return some (← Lean.Meta.mkEqRefl c'r)
+    return none
+
+private def proveNameEq? (c' c : Q(Lean.Name)) : Lean.MetaM (Option Q($c' = $c)) :=
+  TypecheckerM.run (proveNameEqM? c' c)
 
 /-- Prove `A' = A` structurally on `Expr Lean.Name` without unfolding `Nat.max`. -/
-private partial def proveExprEq? (A' A : Q(Expr Lean.Name)) :
-    Lean.MetaM (Option Q($A' = $A)) := do
-  let A'r : Q(Expr Lean.Name) := match ← reduceAxProj? A' with | some x => x | none => A'
-  let Ar : Q(Expr Lean.Name) := match ← reduceAxProj? A with | some x => x | none => A
-  have : $A'r =Q $A' := .unsafeIntro
-  have : $Ar =Q $A := .unsafeIntro
-  if A'r == Ar then
-    return some (← Lean.Meta.mkEqRefl A'r)
-  if ← Lean.Meta.withReducible (Lean.Meta.isDefEq A'r Ar) then
-    return some (← Lean.Meta.mkEqRefl A'r)
-  match A'r, Ar with
-  | ~q(.univ $n'), ~q(.univ $n) =>
-    if let some hn ← proveNatEq? n' n then
-      return some q(congrArg Expr.univ $hn)
+private partial def proveExprEqM? (A' A : Q(Expr Lean.Name)) :
+    TypecheckerM (Option Q($A' = $A)) := do
+  let key : Lean.ExprStructEq × Lean.ExprStructEq := (⟨A'⟩, ⟨A⟩)
+  if let some res := (← get).proveExprEq?[key]? then return res
+  eventually (fun res =>
+    modify fun st => { st with proveExprEq? := st.proveExprEq?.insert key res }) do
+    let A'r : Q(Expr Lean.Name) := match ← reduceAxProj? A' with | some x => x | none => A'
+    let Ar : Q(Expr Lean.Name) := match ← reduceAxProj? A with | some x => x | none => A
+    have : $A'r =Q $A' := .unsafeIntro
+    have : $Ar =Q $A := .unsafeIntro
+    if A'r == Ar then
+      return some (← Lean.Meta.mkEqRefl A'r)
+    if ← Lean.Meta.withReducible (Lean.Meta.isDefEq A'r Ar) then
+      return some (← Lean.Meta.mkEqRefl A'r)
+    match A'r, Ar with
+    | ~q(.univ $n'), ~q(.univ $n) =>
+      if let some hn ← proveNatEq? n' n then
+        return some q(congrArg Expr.univ $hn)
+      return none
+    | ~q(.bvar $i'), ~q(.bvar $i) =>
+      if let some hi ← proveNatEq? i' i then
+        return some q(congrArg Expr.bvar $hi)
+      return none
+    | ~q(.ax $c' $T'), ~q(.ax $c $T) =>
+      if let some hc ← proveNameEqM? c' c then
+        if let some hT ← proveExprEqM? T' T then
+          return some q(congrArg₂ Expr.ax $hc $hT)
+      return none
+    | ~q(.pi $A₁ $B₁), ~q(.pi $A₂ $B₂) =>
+      if let some hA ← proveExprEqM? A₁ A₂ then
+        if let some hB ← proveExprEqM? B₁ B₂ then
+          return some q(congrArg₂ Expr.pi $hA $hB)
+      return none
+    | ~q(.sigma $A₁ $B₁), ~q(.sigma $A₂ $B₂) =>
+      if let some hA ← proveExprEqM? A₁ A₂ then
+        if let some hB ← proveExprEqM? B₁ B₂ then
+          return some q(congrArg₂ Expr.sigma $hA $hB)
+      return none
+    | ~q(.Id $A₁ $a₁ $b₁), ~q(.Id $A₂ $a₂ $b₂) =>
+      if let some hA ← proveExprEqM? A₁ A₂ then
+        if let some ha ← proveExprEqM? a₁ a₂ then
+          if let some hb ← proveExprEqM? b₁ b₂ then
+            return some q(congr (congrArg₂ Expr.Id $hA $ha) $hb)
+      return none
+    | ~q(.lam $A₁ $b₁), ~q(.lam $A₂ $b₂) =>
+      if let some hA ← proveExprEqM? A₁ A₂ then
+        if let some hb ← proveExprEqM? b₁ b₂ then
+          return some q(congrArg₂ Expr.lam $hA $hb)
+      return none
+    | ~q(.app $B₁ $f₁ $a₁), ~q(.app $B₂ $f₂ $a₂) =>
+      if let some hB ← proveExprEqM? B₁ B₂ then
+        if let some hf ← proveExprEqM? f₁ f₂ then
+          if let some ha ← proveExprEqM? a₁ a₂ then
+            return some q(congr (congrArg₂ Expr.app $hB $hf) $ha)
+      return none
+    | ~q(.pair $B₁ $f₁ $s₁), ~q(.pair $B₂ $f₂ $s₂) =>
+      if let some hB ← proveExprEqM? B₁ B₂ then
+        if let some hf ← proveExprEqM? f₁ f₂ then
+          if let some hs ← proveExprEqM? s₁ s₂ then
+            return some q(congr (congrArg₂ Expr.pair $hB $hf) $hs)
+      return none
+    | ~q(.fst $A₁ $B₁ $p₁), ~q(.fst $A₂ $B₂ $p₂) =>
+      if let some hA ← proveExprEqM? A₁ A₂ then
+        if let some hB ← proveExprEqM? B₁ B₂ then
+          if let some hp ← proveExprEqM? p₁ p₂ then
+            return some q(congr (congrArg₂ Expr.fst $hA $hB) $hp)
+      return none
+    | ~q(.snd $A₁ $B₁ $p₁), ~q(.snd $A₂ $B₂ $p₂) =>
+      if let some hA ← proveExprEqM? A₁ A₂ then
+        if let some hB ← proveExprEqM? B₁ B₂ then
+          if let some hp ← proveExprEqM? p₁ p₂ then
+            return some q(congr (congrArg₂ Expr.snd $hA $hB) $hp)
+      return none
+    | ~q(.refl $a₁), ~q(.refl $a₂) =>
+      if let some ha ← proveExprEqM? a₁ a₂ then
+        return some q(congrArg Expr.refl $ha)
+      return none
+    | ~q(.idRec $a₁ $M₁ $r₁ $b₁ $h₁), ~q(.idRec $a₂ $M₂ $r₂ $b₂ $h₂) =>
+      if let some ha ← proveExprEqM? a₁ a₂ then
+        if let some hM ← proveExprEqM? M₁ M₂ then
+          if let some hr ← proveExprEqM? r₁ r₂ then
+            if let some hb ← proveExprEqM? b₁ b₂ then
+              if let some hh ← proveExprEqM? h₁ h₂ then
+                return some q(congr (congr (congr (congrArg₂ Expr.idRec $ha $hM) $hr) $hb) $hh)
+      return none
+    | ~q(.el $a₁), ~q(.el $a₂) =>
+      if let some ha ← proveExprEqM? a₁ a₂ then
+        return some q(congrArg Expr.el $ha)
+      return none
+    | ~q(.code $A₁), ~q(.code $A₂) =>
+      if let some hA ← proveExprEqM? A₁ A₂ then
+        return some q(congrArg Expr.code $hA)
+      return none
+    | _, _ =>
+      if let some h ← proveNatArgProjCongr? A'r Ar proveNatEq? then
+        return some h
+      if A'r.isAppOfArity ``CheckedAx.val 3 && Ar.isAppOfArity ``Expr.ax 3 then
+        let args := A'r.getAppArgs
+        let A'u : Q(Expr Lean.Name) := Lean.mkAppN (.const ``Expr.ax [])
+          #[args[0]!, Lean.mkAppN (.const ``CheckedAx.name []) args,
+            Lean.mkAppN (.const ``CheckedAx.tp []) args]
+        have : $A'u =Q $A'r := .unsafeIntro
+        return ← proveExprEqM? A'u Ar
+      if A'r.isAppOfArity ``Expr.ax 3 && Ar.isAppOfArity ``CheckedAx.val 3 then
+        let args := Ar.getAppArgs
+        let Au : Q(Expr Lean.Name) := Lean.mkAppN (.const ``Expr.ax [])
+          #[args[0]!, Lean.mkAppN (.const ``CheckedAx.name []) args,
+            Lean.mkAppN (.const ``CheckedAx.tp []) args]
+        have : $Au =Q $Ar := .unsafeIntro
+        return ← proveExprEqM? A'r Au
+      if !(hasMaxNode A'r || hasMaxNode Ar) then
+        if ← Lean.Meta.isDefEq A'r Ar then
+          return some (← Lean.Meta.mkEqRefl A'r)
+      return none
+
+private def proveExprEq? (A' A : Q(Expr Lean.Name)) : Lean.MetaM (Option Q($A' = $A)) :=
+  TypecheckerM.run (proveExprEqM? A' A)
+
+/-- Prove `a ≠ b` structurally by peeling `Name.mkNum`/`Name.num` without `simp`. -/
+private partial def proveNameNeStruct (a b : Q(Lean.Name)) :
+    Lean.MetaM (Option Q($a ≠ $b)) := do
+  if a == b then return none
+  match peelNumPair a, peelNumPair b with
+  | some (p₁, n₁), some (p₂, n₂) =>
+    have : $a =Q Lean.Name.num $p₁ $n₁ := .unsafeIntro
+    have : $b =Q Lean.Name.num $p₂ $n₂ := .unsafeIntro
+    if let some hp ← proveNameNeStruct p₁ p₂ then
+      return some q(name_num_ne_left $hp)
+    if let some hn ← proveNatNe? n₁ n₂ then
+      return some q(name_num_ne_right $hn)
+    if !(n₁ == n₂) && countMaxNodes n₁ + countMaxNodes n₂ ≤ 3 &&
+        (← proveNatEq? n₁ n₂).isNone then
+      let hne? ← try some <$> proveByOmega q($n₁ ≠ $n₂) catch _ => pure none
+      if let some hn := hne? then
+        return some q(name_num_ne_right $hn)
     return none
-  | ~q(.bvar $i'), ~q(.bvar $i) =>
-    if let some hi ← proveNatEq? i' i then
-      return some q(congrArg Expr.bvar $hi)
+  | some (p₁, n₁), none =>
+    have : $a =Q Lean.Name.num $p₁ $n₁ := .unsafeIntro
+    if let some h ← isNumFalseProof? b then
+      return some q(name_num_ne_of_not_isNum $h)
     return none
-  | ~q(.ax $c' $T'), ~q(.ax $c $T) =>
-    if let some hc ← proveNameEq? c' c then
-      if let some hT ← proveExprEq? T' T then
-        return some q(congrArg₂ Expr.ax $hc $hT)
+  | none, some (p₂, n₂) =>
+    have : $b =Q Lean.Name.num $p₂ $n₂ := .unsafeIntro
+    if let some h ← isNumFalseProof? a then
+      return some q(name_not_isNum_ne_num $h)
     return none
-  | ~q(.pi $A₁ $B₁), ~q(.pi $A₂ $B₂) =>
-    if let some hA ← proveExprEq? A₁ A₂ then
-      if let some hB ← proveExprEq? B₁ B₂ then
-        return some q(congrArg₂ Expr.pi $hA $hB)
-    return none
-  | ~q(.sigma $A₁ $B₁), ~q(.sigma $A₂ $B₂) =>
-    if let some hA ← proveExprEq? A₁ A₂ then
-      if let some hB ← proveExprEq? B₁ B₂ then
-        return some q(congrArg₂ Expr.sigma $hA $hB)
-    return none
-  | ~q(.Id $A₁ $a₁ $b₁), ~q(.Id $A₂ $a₂ $b₂) =>
-    if let some hA ← proveExprEq? A₁ A₂ then
-      if let some ha ← proveExprEq? a₁ a₂ then
-        if let some hb ← proveExprEq? b₁ b₂ then
-          return some q(congr (congrArg₂ Expr.Id $hA $ha) $hb)
-    return none
-  | ~q(.lam $A₁ $b₁), ~q(.lam $A₂ $b₂) =>
-    if let some hA ← proveExprEq? A₁ A₂ then
-      if let some hb ← proveExprEq? b₁ b₂ then
-        return some q(congrArg₂ Expr.lam $hA $hb)
-    return none
-  | ~q(.app $B₁ $f₁ $a₁), ~q(.app $B₂ $f₂ $a₂) =>
-    if let some hB ← proveExprEq? B₁ B₂ then
-      if let some hf ← proveExprEq? f₁ f₂ then
-        if let some ha ← proveExprEq? a₁ a₂ then
-          return some q(congr (congrArg₂ Expr.app $hB $hf) $ha)
-    return none
-  | ~q(.pair $B₁ $f₁ $s₁), ~q(.pair $B₂ $f₂ $s₂) =>
-    if let some hB ← proveExprEq? B₁ B₂ then
-      if let some hf ← proveExprEq? f₁ f₂ then
-        if let some hs ← proveExprEq? s₁ s₂ then
-          return some q(congr (congrArg₂ Expr.pair $hB $hf) $hs)
-    return none
-  | ~q(.fst $A₁ $B₁ $p₁), ~q(.fst $A₂ $B₂ $p₂) =>
-    if let some hA ← proveExprEq? A₁ A₂ then
-      if let some hB ← proveExprEq? B₁ B₂ then
-        if let some hp ← proveExprEq? p₁ p₂ then
-          return some q(congr (congrArg₂ Expr.fst $hA $hB) $hp)
-    return none
-  | ~q(.snd $A₁ $B₁ $p₁), ~q(.snd $A₂ $B₂ $p₂) =>
-    if let some hA ← proveExprEq? A₁ A₂ then
-      if let some hB ← proveExprEq? B₁ B₂ then
-        if let some hp ← proveExprEq? p₁ p₂ then
-          return some q(congr (congrArg₂ Expr.snd $hA $hB) $hp)
-    return none
-  | ~q(.refl $a₁), ~q(.refl $a₂) =>
-    if let some ha ← proveExprEq? a₁ a₂ then
-      return some q(congrArg Expr.refl $ha)
-    return none
-  | ~q(.idRec $a₁ $M₁ $r₁ $b₁ $h₁), ~q(.idRec $a₂ $M₂ $r₂ $b₂ $h₂) =>
-    if let some ha ← proveExprEq? a₁ a₂ then
-      if let some hM ← proveExprEq? M₁ M₂ then
-        if let some hr ← proveExprEq? r₁ r₂ then
-          if let some hb ← proveExprEq? b₁ b₂ then
-            if let some hh ← proveExprEq? h₁ h₂ then
-              return some q(congr (congr (congr (congrArg₂ Expr.idRec $ha $hM) $hr) $hb) $hh)
-    return none
-  | ~q(.el $a₁), ~q(.el $a₂) =>
-    if let some ha ← proveExprEq? a₁ a₂ then
-      return some q(congrArg Expr.el $ha)
-    return none
-  | ~q(.code $A₁), ~q(.code $A₂) =>
-    if let some hA ← proveExprEq? A₁ A₂ then
-      return some q(congrArg Expr.code $hA)
-    return none
-  | _, _ =>
-    if let some h ← proveNatArgProjCongr? A'r Ar proveNatEq? then
-      return some h
-    if A'r.isAppOfArity ``CheckedAx.val 3 && Ar.isAppOfArity ``Expr.ax 3 then
-      let args := A'r.getAppArgs
-      let A'u : Q(Expr Lean.Name) := Lean.mkAppN (.const ``Expr.ax [])
-        #[args[0]!, Lean.mkAppN (.const ``CheckedAx.name []) args,
-          Lean.mkAppN (.const ``CheckedAx.tp []) args]
-      have : $A'u =Q $A'r := .unsafeIntro
-      return ← proveExprEq? A'u Ar
-    if A'r.isAppOfArity ``Expr.ax 3 && Ar.isAppOfArity ``CheckedAx.val 3 then
-      let args := Ar.getAppArgs
-      let Au : Q(Expr Lean.Name) := Lean.mkAppN (.const ``Expr.ax [])
-        #[args[0]!, Lean.mkAppN (.const ``CheckedAx.name []) args,
-          Lean.mkAppN (.const ``CheckedAx.tp []) args]
-      have : $Au =Q $Ar := .unsafeIntro
-      return ← proveExprEq? A'r Au
-    if !(hasMaxNode A'r || hasMaxNode Ar) then
-      if ← Lean.Meta.isDefEq A'r Ar then
-        return some (← Lean.Meta.mkEqRefl A'r)
+  | none, none =>
+    if !a.hasFVar && !b.hasFVar && !(hasMaxNode a || hasMaxNode b) then
+      let saved ← Lean.saveState
+      let savedLog ← Lean.Core.getMessageLog
+      try
+        let d : Q(Bool) ← Lean.Meta.whnf q(decide ($a = $b))
+        if ← Lean.Meta.isDefEq d q(false) then
+          let pf : Q(decide ($a = $b) = false) ← Lean.Meta.mkEqRefl q(decide ($a = $b))
+          if !pf.hasSorry && !pf.hasMVar then
+            return some q(decide_eq_false_iff_not.mp $pf)
+        Lean.restoreState saved
+        Lean.Core.setMessageLog savedLog
+        return none
+      catch _ =>
+        Lean.restoreState saved
+        Lean.Core.setMessageLog savedLog
+        return none
     return none
 
-private def proveNameNe (c' c : Q(Lean.Name)) : Lean.MetaM (Option Q($c' ≠ $c)) := do
-  let c'r ← reduceNameProj c'
-  let cr ← reduceNameProj c
-  have : $c'r =Q $c' := .unsafeIntro
-  have : $cr =Q $c := .unsafeIntro
-  -- Concrete fast path via `decide`.
-  if !c'r.hasFVar && !cr.hasFVar then
-    let b : Q(Bool) ← Lean.Meta.whnf q(decide ($c'r = $cr))
-    if ← Lean.Meta.isDefEq b q(false) then
-      let pf : Q(decide ($c'r = $cr) = false) ← Lean.Meta.mkEqRefl q(decide ($c'r = $cr))
-      return some q(decide_eq_false_iff_not.mp $pf)
-  -- Structural comparison for `mkNum` / `num` names.
-  let d' ← decomposePolyName c'r
-  let d ← decomposePolyName cr
-  match d', d with
-  | some (b', ls'), some (b, ls) =>
-    if b' == b && ls'.length == ls.length then
-      -- Try proving at least one numeric component differs via `omega`.
-      let rec findNe (i : Nat) (xs ys : List Q(Nat)) :
-          Lean.MetaM (Option (Nat × Lean.Expr)) := do
-        match xs, ys with
-        | x :: xs', y :: ys' =>
-          if x == y || (← proveNatEq? x y).isSome then
-            findNe (i + 1) xs' ys'
-          else if countMaxNodes x + countMaxNodes y ≤ 3 then
-            try
-              let pf ← proveByOmega q($x ≠ $y)
-              return some (i, pf)
-            catch _ =>
-              findNe (i + 1) xs' ys'
-          else
-            findNe (i + 1) xs' ys'
-        | _, _ => return none
-      if let some (_, hne) ← findNe 0 ls' ls then
-        try
-          let mvar ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar q($c'r ≠ $cr)
-          let goals ← runTacticInMeta mvar.mvarId! do
-            Lean.Elab.Tactic.evalTactic (← `(tactic| intro h))
-            Lean.Elab.Tactic.evalTactic (← `(tactic|
-              simp only [Lean.Name.mkNum, Lean.Name.num.injEq, true_and, and_true] at h))
-            let hneStx ← Lean.Elab.Term.exprToSyntax hne
-            Lean.Elab.Tactic.evalTactic (← `(tactic|
-              first
-              | exact $hneStx h
-              | exact $hneStx (by simp_all)
-              | contradiction))
-          if goals.isEmpty then
-            let pf ← Lean.instantiateMVars mvar
-            if !pf.hasSorry && !pf.hasMVar then
-              return some pf
-        catch _ => pure ()
-      return none
-    else
-      -- Different base or arity: `simp [Name.mkNum]` proves inequality.
-      try
-        let mvar ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar q($c'r ≠ $cr)
-        let goals ← runTacticInMeta mvar.mvarId! do
-          Lean.Elab.Tactic.evalTactic (← `(tactic| simp [Lean.Name.mkNum]))
-        if goals.isEmpty then
-          let pf ← Lean.instantiateMVars mvar
-          if !pf.hasSorry && !pf.hasMVar then
-            return some pf
-      catch _ => pure ()
-      return none
-  | some _, none | none, some _ =>
-    if !cr.hasFVar || !c'r.hasFVar then
-      try
-        let mvar ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar q($c'r ≠ $cr)
-        let goals ← runTacticInMeta mvar.mvarId! do
-          Lean.Elab.Tactic.evalTactic (← `(tactic| simp [Lean.Name.mkNum]))
-        if goals.isEmpty then
-          let pf ← Lean.instantiateMVars mvar
-          if !pf.hasSorry && !pf.hasMVar then
-            return some pf
-      catch _ => pure ()
-    return none
-  | none, none => return none
+private def proveNameNeM (c' c : Q(Lean.Name)) : TypecheckerM (Option Q($c' ≠ $c)) := do
+  let key : Lean.ExprStructEq × Lean.ExprStructEq := (⟨c'⟩, ⟨c⟩)
+  if let some res := (← get).proveNameNe[key]? then return res
+  eventually (fun res =>
+    modify fun st => { st with proveNameNe := st.proveNameNe.insert key res }) do
+    let c'r ← reduceNameProj c'
+    let cr ← reduceNameProj c
+    have : $c'r =Q $c' := .unsafeIntro
+    have : $cr =Q $c := .unsafeIntro
+    proveNameNeStruct c'r cr
+
+private def proveNameNe (c' c : Q(Lean.Name)) : Lean.MetaM (Option Q($c' ≠ $c)) :=
+  TypecheckerM.run (proveNameNeM c' c)
 
 /-- Recursively split conjunction hypotheses and eliminate fvar equalities by `subst`,
 avoiding `simp_all` loops on swapped equalities like `u = v ∧ v = u`. -/
@@ -505,7 +558,7 @@ private def isNatBin (e : Lean.Expr) : Lean.MetaM Bool := do
     return (← isN args[0]!) && (← isN args[1]!) && (← isN args[2]!)
   return false
 
-private partial def natExprSize : Lean.Expr → Nat
+private def natExprSize : Lean.Expr → Nat
   | .app f a => 1 + natExprSize f + natExprSize a
   | .mdata _ b => natExprSize b
   | _ => 1
@@ -712,6 +765,8 @@ without invoking raw tactic `congr 1` (which can unfold `Nat.max`). -/
 private partial def proveCompatCongr? (lhs rhs : Lean.Expr) (fuel : Nat) :
     Lean.MetaM (Option Lean.Expr) := do
   if fuel == 0 then return none
+  let lhs := normalizeNameHead lhs
+  let rhs := normalizeNameHead rhs
   let fnL := lhs.getAppFn
   let fnR := rhs.getAppFn
   let argsL := lhs.getAppArgs
@@ -813,9 +868,12 @@ private partial def proveCompatGoal (mvarId : Lean.MVarId) (fuel : Nat := 32) :
             mvarId.assign pf
             return true
           if countMaxNodes lhs + countMaxNodes rhs ≤ 3 && (← ctxMaxNodes ty) ≤ 6 then
+            let needsSimp := (ty.find? fun s =>
+              s.isConstOf ``Nat.succ || s.isConstOf ``Nat.zero || s.rawNatLit? == some 0).isSome
             if let some [] ← tryRunTactic mvarId do
-                Lean.Elab.Tactic.evalTactic (← `(tactic|
-                  try simp only [Nat.add_zero, Nat.succ_eq_add_one] at *))
+                if needsSimp then
+                  Lean.Elab.Tactic.evalTactic (← `(tactic|
+                    try simp only [Nat.add_zero, Nat.succ_eq_add_one] at *))
                 Lean.Elab.Tactic.evalTactic (← `(tactic| omega)) then
               return true
         -- On `Lean.Name` equalities, try structural proof without unfolding `Nat.max`.
@@ -847,24 +905,8 @@ private partial def proveCompatGoal (mvarId : Lean.MVarId) (fuel : Nat := 32) :
             if !pf.hasSorry && !pf.hasMVar then
               mvarId.assign pf
               return true
-        -- Normalize `Name.mkNum` if present before structural congruence.
-        if lhs.getAppFn.isConstOf ``Lean.Name.mkNum ||
-            rhs.getAppFn.isConstOf ``Lean.Name.mkNum then
-          let sBefore ← Lean.saveState
-          let logBefore ← Lean.Core.getMessageLog
-          match ← tryRunTactic mvarId
-              (Lean.Elab.Tactic.evalTactic (← `(tactic| simp only [Lean.Name.mkNum]))) with
-          | some [] => return true
-          | some [g'] =>
-            if ← proveCompatGoal g' (fuel - 1) then
-              return true
-            Lean.restoreState sBefore
-            Lean.Core.setMessageLog logBefore
-          | some _ =>
-            Lean.restoreState sBefore
-            Lean.Core.setMessageLog logBefore
-          | none => pure ()
-        -- Peel matching heads using `mkCongrFun`/`mkCongrArg`/`mkCongr`.
+        -- Peel matching heads using `mkCongrFun`/`mkCongrArg`/`mkCongr`
+        -- (`normalizeNameHead` handles `Name.mkNum` without running `simp`).
         if let some pf ← proveCompatCongr? lhs rhs (fuel - 1) then
           mvarId.assign pf
           return true
@@ -897,9 +939,18 @@ private partial def proveCompatGoal (mvarId : Lean.MVarId) (fuel : Nat := 32) :
               Lean.Core.setMessageLog logBefore
       if ty.isConstOf ``False then
         if (← ctxMaxNodes ty) ≤ 6 then
+          let needsSimp ← mvarId.withContext do
+            for decl in ← Lean.getLCtx do
+              if decl.isImplementationDetail then continue
+              if (decl.type.find? fun s =>
+                  s.isConstOf ``Nat.succ || s.isConstOf ``Nat.zero ||
+                  s.rawNatLit? == some 0).isSome then
+                return true
+            return false
           if let some [] ← tryRunTactic mvarId do
-              Lean.Elab.Tactic.evalTactic (← `(tactic|
-                try simp only [Nat.add_zero, Nat.succ_eq_add_one] at *))
+              if needsSimp then
+                Lean.Elab.Tactic.evalTactic (← `(tactic|
+                  try simp only [Nat.add_zero, Nat.succ_eq_add_one] at *))
               Lean.Elab.Tactic.evalTactic (← `(tactic| omega)) then
             return true
       return ← restore
@@ -907,61 +958,153 @@ private partial def proveCompatGoal (mvarId : Lean.MVarId) (fuel : Nat := 32) :
     return ← restore
 end
 
-/-- Prove `c' = c → A' = A ∧ l' = l` by reducing `CheckedAx` projections, decomposing
-`Name.mkNum` equalities, eliminating fvar equalities, and closing remaining goals via
-structural congruence + `assumption` / `omega` without `simp_all` blowup. -/
-def proveCompatEq (c' c : Q(Lean.Name))
-    (A' A : Q(Expr Lean.Name)) (l' l : Q(Nat)) :
-    Lean.MetaM (Option Q($c' = $c → $A' = $A ∧ $l' = $l)) := do
-  let c'r ← reduceNameProj c'
-  let cr ← reduceNameProj c
-  have : $c'r =Q $c' := .unsafeIntro
-  have : $cr =Q $c := .unsafeIntro
-  if let some hne ← proveNameNe c'r cr then
-    return some q(fun h => False.elim ($hne h))
-  let A'r : Q(Expr Lean.Name) := match ← reduceAxProj? A' with | some x => x | none => A'
-  let Ar : Q(Expr Lean.Name) := match ← reduceAxProj? A with | some x => x | none => A
-  let l'r : Q(Nat) := match ← reduceAxProj? l' with | some x => x | none => l'
-  let lr : Q(Nat) := match ← reduceAxProj? l with | some x => x | none => l
+/-- Cancel matching trailing `+ k` or `Nat.succ` constructors on a `Nat` equality hypothesis. -/
+private partial def cancelNatEqHyp (a b pf : Lean.Expr) :
+    Lean.Expr × Lean.Expr × Lean.Expr :=
+  if a.isAppOfArity ``Nat.succ 1 && b.isAppOfArity ``Nat.succ 1 then
+    let a0 := a.appArg!
+    let b0 := b.appArg!
+    let pf' := Lean.mkApp3 (.const ``Nat.succ.inj []) a0 b0 pf
+    cancelNatEqHyp a0 b0 pf'
+  else if ((a.isAppOfArity ``HAdd.hAdd 6 && b.isAppOfArity ``HAdd.hAdd 6) ||
+      (a.isAppOfArity ``Nat.add 2 && b.isAppOfArity ``Nat.add 2)) &&
+      isNatBinPure a && isNatBinPure b then
+    let argsA := a.getAppArgs
+    let argsB := b.getAppArgs
+    if argsA.size == argsB.size then
+      let ka := argsA[argsA.size - 1]!
+      let kb := argsB[argsB.size - 1]!
+      if ka == kb then
+        let a0 := argsA[argsA.size - 2]!
+        let b0 := argsB[argsB.size - 2]!
+        let pf' := Lean.mkApp4 (.const ``Nat.add_right_cancel []) a0 ka b0 pf
+        cancelNatEqHyp a0 b0 pf'
+      else (a, b, pf)
+    else (a, b, pf)
+  else (a, b, pf)
+
+/-- Peel matching `Lean.Name.mkNum`/`Lean.Name.num` layers from an equality `h : c' = c`,
+returning the base equality and all numeric-component equalities (with matching trailing
+`Nat.succ`/`+ k` cancelled structurally). -/
+private partial def peelNameEqHyps (c' c : Q(Lean.Name)) (h : Lean.Expr)
+    (acc : Array (Lean.Expr × Lean.Expr)) :
+    Lean.MetaM (Option (Q(Lean.Name) × Q(Lean.Name) × Lean.Expr) ×
+      Array (Lean.Expr × Lean.Expr)) := do
+  match peelNumPair c', peelNumPair c with
+  | some (p', n'), some (p, n) =>
+    let hp := Lean.mkApp5 (.const ``name_num_inj_left []) p' p n' n h
+    let hnRaw := Lean.mkApp5 (.const ``name_num_inj_right []) p' p n' n h
+    let (n'c, nc, hn) := cancelNatEqHyp n' n hnRaw
+    let eqTy ← Lean.Meta.mkEq n'c nc
+    let acc := if n'c == nc then acc else acc.push (eqTy, hn)
+    peelNameEqHyps p' p hp acc
+  | _, _ =>
+    let base? := if c' == c then none else some (c', c, h)
+    return (base?, acc)
+
+/-- Inner `MetaM` worker for `proveCompatEqM`, keeping `saveState`/`MessageLog` rollback local. -/
+private def proveCompatEqGo (c'r cr : Q(Lean.Name))
+    (A'r Ar : Q(Expr Lean.Name)) (l'r lr : Q(Nat)) :
+    Lean.MetaM (Option Lean.Expr) := do
   let saved ← Lean.saveState
   let savedLog ← Lean.Core.getMessageLog
-  let restore {α} : Lean.MetaM (Option α) := do
+  let restore : Lean.MetaM (Option Lean.Expr) := do
     Lean.restoreState saved
     Lean.Core.setMessageLog savedLog
     return none
   try
-    let mvar ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar q($c'r = $cr → $A'r = $Ar ∧ $l'r = $lr)
-    let (_, mid) ← mvar.mvarId!.intro1P
-    let goals1 ← runTacticInMeta mid do
-      Lean.Elab.Tactic.evalTactic (← `(tactic|
-        simp only [Lean.Name.mkNum, Lean.Name.num.injEq,
-          Nat.add_right_cancel_iff, Nat.succ.injEq, true_and, and_true,
-          false_and, and_false, reduceCtorEq] at *))
-    match goals1 with
-    | [] =>
-      let pf ← Lean.instantiateMVars mvar
-      if !pf.hasSorry && !pf.hasMVar then return some pf
-      return ← restore
-    | [g1] =>
-      let some g2 ← eliminateEqHyps g1 | return ← restore
-      if ← proveCompatGoal g2 then
-        let pf ← Lean.instantiateMVars mvar
-        if !pf.hasSorry && !pf.hasMVar then
-          return some pf
-      -- Try deriving a contradiction from the remaining `Nat` hypotheses.
-      let maxNodes ← g2.withContext do
-        ctxMaxNodes (← Lean.instantiateMVars (← g2.getType))
-      if maxNodes ≤ 6 then
-        if let some [] ← tryRunTactic g2 do
-            Lean.Elab.Tactic.evalTactic (← `(tactic|
-              try simp only [Nat.add_zero, Nat.succ_eq_add_one] at *))
-            Lean.Elab.Tactic.evalTactic (← `(tactic| exfalso; omega)) then
-          let pf ← Lean.instantiateMVars mvar
-          if !pf.hasSorry && !pf.hasMVar then
-            return some pf
-      return ← restore
-    | _ => return ← restore
+    let goalTy : Q(Prop) := q($A'r = $Ar ∧ $l'r = $lr)
+    let cEqTy : Q(Prop) := q($c'r = $cr)
+    let pf? ← Lean.Meta.withLocalDeclD `h cEqTy fun h => do
+      let (base?, natHyps) ← peelNameEqHyps c'r cr h #[]
+      -- If any numeric component is provably unequal, close immediately with `False.elim`.
+      for (hty, hpf) in natHyps do
+        if let some (_, x, y) := hty.eq? then
+          if let some hne ← proveNatNe? x y then
+            let body := Lean.mkApp2 (.const ``False.elim [.zero]) goalTy (Lean.mkApp hne hpf)
+            return some (← Lean.Meta.mkLambdaFVars #[h] body)
+      -- Collect remaining non-trivial peeled hypotheses as fresh local decls.
+      let mut hyps : Array (Lean.Expr × Lean.Expr) := #[]
+      if let some (b', b, hb) := base? then
+        if let some hne ← proveNameNeStruct b' b then
+          let body := Lean.mkApp2 (.const ``False.elim [.zero]) goalTy (Lean.mkApp hne hb)
+          return some (← Lean.Meta.mkLambdaFVars #[h] body)
+        let bEqTy ← Lean.Meta.mkEq b' b
+        hyps := hyps.push (bEqTy, hb)
+      hyps := hyps ++ natHyps
+      let decls : Array (Lean.Name × (Array Lean.Expr → Lean.MetaM Lean.Expr)) :=
+        hyps.mapIdx fun i (hty, _) => (Lean.Name.mkSimple s!"_hc{i}", fun _ => pure hty)
+      let hypPfs := hyps.map (·.2)
+      Lean.Meta.withLocalDeclsD decls fun hVars => do
+        let mvar ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar goalTy
+        let some g2 ← eliminateEqHyps mvar.mvarId! | return none
+        let closed ← do
+          if ← proveCompatGoal g2 then pure true
+          else
+            let maxNodes ← g2.withContext do
+              ctxMaxNodes (← Lean.instantiateMVars (← g2.getType))
+            if maxNodes ≤ 6 then
+              let needsSimp ← g2.withContext do
+                for decl in ← Lean.getLCtx do
+                  if decl.isImplementationDetail then continue
+                  if (decl.type.find? fun s =>
+                      s.isConstOf ``Nat.succ || s.isConstOf ``Nat.zero ||
+                      s.rawNatLit? == some 0).isSome then
+                    return true
+                return false
+              match ← tryRunTactic g2 do
+                  if needsSimp then
+                    Lean.Elab.Tactic.evalTactic (← `(tactic|
+                      try simp only [Nat.add_zero, Nat.succ_eq_add_one] at *))
+                  Lean.Elab.Tactic.evalTactic (← `(tactic| exfalso; omega)) with
+              | some [] => pure true
+              | _ => pure false
+            else pure false
+        if !closed then return none
+        let body ← Lean.instantiateMVars mvar
+        if body.hasSorry || body.hasMVar then return none
+        let bodyLam ← Lean.Meta.mkLambdaFVars hVars body
+        let bodyApp := Lean.mkAppN bodyLam hypPfs
+        let full ← Lean.Meta.mkLambdaFVars #[h] bodyApp
+        if full.hasSorry || full.hasMVar then return none
+        return some full
+    match pf? with
+    | some pf => return some pf
+    | none => return ← restore
   catch _ => return ← restore
+
+/-- Prove `c' = c → A' = A ∧ l' = l` by reducing `CheckedAx` projections, structurally peeling
+`Name.mkNum` equalities, eliminating fvar equalities, and closing remaining goals via
+structural congruence + `assumption` / `omega` without `simp` blowup. -/
+def proveCompatEqM (c' c : Q(Lean.Name))
+    (A' A : Q(Expr Lean.Name)) (l' l : Q(Nat)) (skipNe : Bool := false) :
+    TypecheckerM (Option Q($c' = $c → $A' = $A ∧ $l' = $l)) := do
+  let key :
+      Lean.ExprStructEq × Lean.ExprStructEq × Lean.ExprStructEq ×
+      Lean.ExprStructEq × Lean.ExprStructEq × Lean.ExprStructEq :=
+    (⟨c'⟩, ⟨c⟩, ⟨A'⟩, ⟨A⟩, ⟨l'⟩, ⟨l⟩)
+  if let some res := (← get).proveCompatEq[key]? then return res
+  eventually (fun res =>
+    if res.isSome || !skipNe then
+      modify fun st => { st with proveCompatEq := st.proveCompatEq.insert key res }
+    else pure ()) do
+    let c'r ← reduceNameProj c'
+    let cr ← reduceNameProj c
+    have : $c'r =Q $c' := .unsafeIntro
+    have : $cr =Q $c := .unsafeIntro
+    if !skipNe then
+      if let some hne ← proveNameNeM c'r cr then
+        return some q(fun h => False.elim ($hne h))
+    let A'r : Q(Expr Lean.Name) := match ← reduceAxProj? A' with | some x => x | none => A'
+    let Ar : Q(Expr Lean.Name) := match ← reduceAxProj? A with | some x => x | none => A
+    let l'r : Q(Nat) := match ← reduceAxProj? l' with | some x => x | none => l'
+    let lr : Q(Nat) := match ← reduceAxProj? l with | some x => x | none => l
+    proveCompatEqGo c'r cr A'r Ar l'r lr
+
+def proveCompatEq (c' c : Q(Lean.Name))
+    (A' A : Q(Expr Lean.Name)) (l' l : Q(Nat)) :
+    Lean.MetaM (Option Q($c' = $c → $A' = $A ∧ $l' = $l)) :=
+  TypecheckerM.run (proveCompatEqM c' c A' A l' l)
 
 inductive AxiomsView (E : Q(Axioms Lean.Name)) where
   | empty (u : Q(Nat)) (h : $E =Q Axioms.empty Lean.Name $u)
@@ -986,193 +1129,234 @@ def viewAxioms (E : Q(Axioms Lean.Name)) : AxiomsView E :=
     | _ => .other
   else .other
 
-partial def lookupAxiom (E : Q(Axioms Lean.Name)) (c : Q(Lean.Name)) : Lean.MetaM
+partial def lookupAxiomM (E : Q(Axioms Lean.Name)) (c : Q(Lean.Name)) : TypecheckerM
     ((A : Q(Expr Lean.Name)) × (l : Q(Nat)) × Q(∃ h, $E $c = some ⟨($A, $l), h⟩) ⊕
       Q($E $c = none)) := do
-  match viewAxioms E with
-  | .empty _ _ =>
-    return .inr q(rfl)
-  | .withUMax E' _ _ =>
-    return ← lookupAxiom E' c
-  | .snoc E' l c' A A_cl _ =>
-    if let some hname ← proveNameEq? q($c') q($c) then
-      let hget : Q((Axioms.snoc $E' $l $c' $A $A_cl) $c' = some ⟨($A, $l), $A_cl⟩) :=
-        q(Axioms.snoc_get $E' $l $c' $A $A_cl)
-      return Sum.inl ⟨q($A), q($l), q(⟨$A_cl, ($hname) ▸ $hget⟩)⟩
-    if let some hne ← proveNameNe q($c') q($c) then
-      match ← lookupAxiom q($E') q($c) with
+  let key : Lean.ExprStructEq × Lean.ExprStructEq := (⟨E⟩, ⟨c⟩)
+  if let some hit := (← get).lookupAxiom[key]? then
+    match hit with
+    | .inl (A, l, pf) => return .inl ⟨A, l, pf⟩
+    | .inr pf => return .inr pf
+  eventually (fun res =>
+    let entry := match res with
+      | .inl ⟨A, l, pf⟩ => Sum.inl (A, l, pf)
+      | .inr pf => Sum.inr pf
+    modify fun st => { st with lookupAxiom := st.lookupAxiom.insert key entry }) do
+    match viewAxioms E with
+    | .empty _ _ =>
+      return .inr q(rfl)
+    | .withUMax E' _ _ =>
+      return ← lookupAxiomM E' c
+    | .snoc E' l c' A A_cl _ =>
+      if let some hname ← proveNameEqM? q($c') q($c) then
+        let hget : Q((Axioms.snoc $E' $l $c' $A $A_cl) $c' = some ⟨($A, $l), $A_cl⟩) :=
+          q(Axioms.snoc_get $E' $l $c' $A $A_cl)
+        return Sum.inl ⟨q($A), q($l), q(⟨$A_cl, ($hname) ▸ $hget⟩)⟩
+      if let some hne ← proveNameNeM q($c') q($c) then
+        match ← lookupAxiomM q($E') q($c) with
+        | .inl ⟨A_hit, l_hit, h⟩ =>
+          let hpf :
+              Q(∃ h, (Axioms.snoc $E' $l $c' $A $A_cl) $c = some ⟨($A_hit, $l_hit), h⟩) :=
+            q(Exists.elim $h fun hcl heq =>
+              ⟨hcl, (ite_eq_right ($hne).symm).trans heq⟩)
+          return .inl ⟨A_hit, l_hit, hpf⟩
+        | .inr h =>
+          let hpf : Q((Axioms.snoc $E' $l $c' $A $A_cl) $c = none) :=
+            q((ite_eq_right ($hne).symm).trans $h)
+          return .inr hpf
+      -- Fallback for incomparable symbolic instantiations of the same polymorphic schema
+      -- (e.g. `sorryAx u` vs `sorryAx v`): split on `c = c'`.
+      match ← lookupAxiomM q($E') q($c) with
       | .inl ⟨A_hit, l_hit, h⟩ =>
-        let hpf : Q(∃ h, (Axioms.snoc $E' $l $c' $A $A_cl) $c = some ⟨($A_hit, $l_hit), h⟩) :=
-          q(Exists.elim $h fun hcl heq =>
-            ⟨hcl, (ite_eq_right ($hne).symm).trans heq⟩)
-        return .inl ⟨A_hit, l_hit, hpf⟩
-      | .inr h =>
-        let hpf : Q((Axioms.snoc $E' $l $c' $A $A_cl) $c = none) :=
-          q((ite_eq_right ($hne).symm).trans $h)
-        return .inr hpf
-    -- Fallback for incomparable symbolic instantiations of the same polymorphic schema
-    -- (e.g. `sorryAx u` vs `sorryAx v`): split on `c = c'`.
-    match ← lookupAxiom q($E') q($c) with
-    | .inl ⟨A_hit, l_hit, h⟩ =>
-      if let some hcompat ← proveCompatEq q($c') q($c) q($A) q($A_hit) q($l) q($l_hit) then
-        let hpf : Q(∃ h, (Axioms.snoc $E' $l $c' $A $A_cl) $c = some ⟨($A_hit, $l_hit), h⟩) :=
-          q(Exists.elim $h fun hcl heq =>
-            ⟨hcl, by_cases (p := $c = $c')
-              (fun he => by
-                have hsplit := $hcompat he.symm
-                exact (ite_eq_left he).trans
-                  (congrArg some (Subtype.ext (Prod.ext hsplit.1 hsplit.2))))
-              (fun he => (ite_eq_right he).trans heq)⟩)
-        return .inl ⟨A_hit, l_hit, hpf⟩
-    | .inr _ => pure ()
-    throwError "could not determine whether\
-        {Lean.indentExpr q($c') |>.nest 2}\
-      {Lean.indentD "="}\
-        {Lean.indentExpr c |>.nest 2}"
-  | .other =>
-    if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
-      let E' : Q(Axioms Lean.Name) ← Lean.Meta.unfoldDefinition E
-      have : $E' =Q $E := .unsafeIntro
-      match ← lookupAxiom E' c with
-      | .inl ⟨A, l, h⟩ => return .inl ⟨A, l, q($h)⟩
-      | .inr h => return .inr q($h)
-    throwError "unsupported axiom environment{Lean.indentExpr E}"
+        if let some hcompat ←
+            proveCompatEqM q($c') q($c) q($A) q($A_hit) q($l) q($l_hit) (skipNe := true) then
+          let hpf :
+              Q(∃ h, (Axioms.snoc $E' $l $c' $A $A_cl) $c = some ⟨($A_hit, $l_hit), h⟩) :=
+            q(Exists.elim $h fun hcl heq =>
+              ⟨hcl, by_cases (p := $c = $c')
+                (fun he => by
+                  have hsplit := $hcompat he.symm
+                  exact (ite_eq_left he).trans
+                    (congrArg some (Subtype.ext (Prod.ext hsplit.1 hsplit.2))))
+                (fun he => (ite_eq_right he).trans heq)⟩)
+          return .inl ⟨A_hit, l_hit, hpf⟩
+      | .inr _ => pure ()
+      throwError "could not determine whether\
+          {Lean.indentExpr q($c') |>.nest 2}\
+        {Lean.indentD "="}\
+          {Lean.indentExpr c |>.nest 2}"
+    | .other =>
+      if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
+        let E' : Q(Axioms Lean.Name) ← Lean.Meta.unfoldDefinition E
+        have : $E' =Q $E := .unsafeIntro
+        match ← lookupAxiomM E' c with
+        | .inl ⟨A, l, h⟩ => return .inl ⟨A, l, q($h)⟩
+        | .inr h => return .inr q($h)
+      throwError "unsupported axiom environment{Lean.indentExpr E}"
+
+def lookupAxiom (E : Q(Axioms Lean.Name)) (c : Q(Lean.Name)) : Lean.MetaM
+    ((A : Q(Expr Lean.Name)) × (l : Q(Nat)) × Q(∃ h, $E $c = some ⟨($A, $l), h⟩) ⊕
+      Q($E $c = none)) :=
+  TypecheckerM.run (lookupAxiomM E c)
 
 /-- Reduce `E.uMax` structurally without unfolding `max`. -/
-partial def getAxiomsUMaxEq (E : Q(Axioms Lean.Name)) :
-    Lean.MetaM ((u : Q(Nat)) × Q(($E).uMax = $u)) := do
-  match viewAxioms E with
-  | .empty u _ =>
-    return ⟨u, q(rfl)⟩
-  | .snoc E' _ _ _ _ _ =>
-    return ← getAxiomsUMaxEq E'
-  | .withUMax E' u _ =>
-    let ⟨u', hu'⟩ ← getAxiomsUMaxEq E'
-    let ⟨r, hr⟩ ← simplifyNat q(max $u' $u)
-    return ⟨r, q((congrArg (fun x => max x $u) $hu').trans $hr)⟩
-  | .other =>
-    if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
-      let E' : Q(Axioms Lean.Name) ← Lean.Meta.unfoldDefinition E
-      have : $E' =Q $E := .unsafeIntro
-      let ⟨u, hu⟩ ← getAxiomsUMaxEq E'
-      return ⟨u, q($hu)⟩
-    return ⟨q(($E).uMax), q(rfl)⟩
+partial def getAxiomsUMaxEqM (E : Q(Axioms Lean.Name)) :
+    TypecheckerM ((u : Q(Nat)) × Q(($E).uMax = $u)) := do
+  let key : Lean.ExprStructEq := ⟨E⟩
+  if let some (u, pf) := (← get).getAxiomsUMaxEq[key]? then return ⟨u, pf⟩
+  eventually (fun res =>
+    modify fun st => { st with getAxiomsUMaxEq := st.getAxiomsUMaxEq.insert key (res.1, res.2) }) do
+    match viewAxioms E with
+    | .empty u _ =>
+      return ⟨u, q(rfl)⟩
+    | .snoc E' _ _ _ _ _ =>
+      return ← getAxiomsUMaxEqM E'
+    | .withUMax E' u _ =>
+      let ⟨u', hu'⟩ ← getAxiomsUMaxEqM E'
+      let ⟨r, hr⟩ ← simplifyNatM q(max $u' $u)
+      return ⟨r, q((congrArg (fun x => max x $u) $hu').trans $hr)⟩
+    | .other =>
+      if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
+        let E' : Q(Axioms Lean.Name) ← Lean.Meta.unfoldDefinition E
+        have : $E' =Q $E := .unsafeIntro
+        let ⟨u, hu⟩ ← getAxiomsUMaxEqM E'
+        return ⟨u, q($hu)⟩
+      return ⟨q(($E).uMax), q(rfl)⟩
 
-partial def checkAxiomsLe (E E' : Q(Axioms Lean.Name)) : Lean.MetaM Q($E ≤ $E') := do
-  match viewAxioms E with
-  | .empty u _ =>
-    let ⟨u', hu'⟩ ← getAxiomsUMaxEq E'
-    let hu ← leNat q($u) u'
-    return q(Axioms.empty_le $E' (($hu').symm ▸ $hu))
-  | .withUMax E₀ u _ =>
-    let le ← checkAxiomsLe q($E₀) q($E')
-    let ⟨u', hu'⟩ ← getAxiomsUMaxEq E'
-    let hu ← leNat q($u) u'
-    return q(⟨Nat.max_le.mpr ⟨($le).1, ($hu').symm ▸ $hu⟩, ($le).2⟩)
-  | .snoc E₀ l' c' A' A_cl _ =>
-    let le ← checkAxiomsLe q($E₀) q($E')
-    let .inl ⟨A, l, En⟩ ← lookupAxiom q($E') q($c')
-      | throwError "could not prove that '{c'}' is contained in{Lean.indentExpr E'}"
-    let some hA ← proveExprEq? q($A) q($A')
-      | throwError "type mismatch for axiom '{c'}':{Lean.indentExpr A}\nvs{Lean.indentExpr A'}"
-    let lr : Q(Nat) := match ← reduceAxProj? l with | some x => x | none => l
-    let l'r : Q(Nat) := match ← reduceAxProj? l' with | some x => x | none => l'
-    let hl : Q($l = $l') ← equateNat q($lr) q($l'r)
-    return q(
-      let ⟨_, h⟩ := $En
-      Axioms.snoc_le $le $l' $c' $A' $A_cl
-        (h.trans (congrArg some (Subtype.ext (Prod.ext $hA $hl)))))
-  | .other =>
-    if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
-      let E ← Lean.Meta.unfoldDefinition E
-      return ← checkAxiomsLe E E'
-    throwError "could not prove\
-        {Lean.indentExpr E |>.nest 2}\
-      {Lean.indentD "≤"}\
-        {Lean.indentExpr E' |>.nest 2}"
+def getAxiomsUMaxEq (E : Q(Axioms Lean.Name)) :
+    Lean.MetaM ((u : Q(Nat)) × Q(($E).uMax = $u)) :=
+  TypecheckerM.run (getAxiomsUMaxEqM E)
+
+partial def checkAxiomsLeM (E E' : Q(Axioms Lean.Name)) : TypecheckerM Q($E ≤ $E') := do
+  let key : Lean.ExprStructEq × Lean.ExprStructEq := (⟨E⟩, ⟨E'⟩)
+  if let some pf := (← get).checkAxiomsLe[key]? then return pf
+  eventually (fun pf =>
+    modify fun st => { st with checkAxiomsLe := st.checkAxiomsLe.insert key pf }) do
+    match viewAxioms E with
+    | .empty u _ =>
+      let ⟨u', hu'⟩ ← getAxiomsUMaxEqM E'
+      let hu ← leNatM q($u) u'
+      return q(Axioms.empty_le $E' (($hu').symm ▸ $hu))
+    | .withUMax E₀ u _ =>
+      let le ← checkAxiomsLeM q($E₀) q($E')
+      let ⟨u', hu'⟩ ← getAxiomsUMaxEqM E'
+      let hu ← leNatM q($u) u'
+      return q(⟨Nat.max_le.mpr ⟨($le).1, ($hu').symm ▸ $hu⟩, ($le).2⟩)
+    | .snoc E₀ l' c' A' A_cl _ =>
+      let le ← checkAxiomsLeM q($E₀) q($E')
+      let .inl ⟨A, l, En⟩ ← lookupAxiomM q($E') q($c')
+        | throwError "could not prove that '{c'}' is contained in{Lean.indentExpr E'}"
+      let some hA ← proveExprEqM? q($A) q($A')
+        | throwError "type mismatch for axiom '{c'}':{Lean.indentExpr A}\nvs{Lean.indentExpr A'}"
+      let lr : Q(Nat) := match ← reduceAxProj? l with | some x => x | none => l
+      let l'r : Q(Nat) := match ← reduceAxProj? l' with | some x => x | none => l'
+      let hl : Q($l = $l') ← equateNatM q($lr) q($l'r)
+      return q(
+        let ⟨_, h⟩ := $En
+        Axioms.snoc_le $le $l' $c' $A' $A_cl
+          (h.trans (congrArg some (Subtype.ext (Prod.ext $hA $hl)))))
+    | .other =>
+      if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
+        let E ← Lean.Meta.unfoldDefinition E
+        return ← checkAxiomsLeM E E'
+      throwError "could not prove\
+          {Lean.indentExpr E |>.nest 2}\
+        {Lean.indentD "≤"}\
+          {Lean.indentExpr E' |>.nest 2}"
+
+def checkAxiomsLe (E E' : Q(Axioms Lean.Name)) : Lean.MetaM Q($E ≤ $E') :=
+  TypecheckerM.run (checkAxiomsLeM E E')
 
 /-- Extract the `.l` field of a `CheckedDef` or `CheckedAx` without unfolding `max`. -/
-private def projDefOrAxLvl (e : Q(Nat)) (_obj : Lean.Expr) :
-    Lean.MetaM ((r : Q(Nat)) × Q($e = $r)) := do
+private def projDefOrAxLvlM (e : Q(Nat)) (_obj : Lean.Expr) :
+    TypecheckerM ((r : Q(Nat)) × Q($e = $r)) := do
   match ← reduceAxProj? e with
   | some lRaw =>
     have lRaw : Q(Nat) := lRaw
     have : $lRaw =Q $e := .unsafeIntro
-    let ⟨r, hr⟩ ← simplifyNat lRaw
+    let ⟨r, hr⟩ ← simplifyNatM lRaw
     return ⟨r, hr⟩
   | none =>
-    simplifyNat e
+    simplifyNatM e
 
 /-- Synthesize the universe level of an expression given the context levels,
 handling `CheckedDef.val` and `CheckedAx.val` in O(1) without unfolding their bodies. -/
-partial def evalSynthLvlFast (lvls : Q(List Nat)) (e' : Q(Expr Lean.Name)) :
-    Lean.MetaM ((l : Q(Nat)) × Q(synthLvl.go $lvls $e' = $l)) := do
+partial def evalSynthLvlFastM (lvls : Q(List Nat)) (e' : Q(Expr Lean.Name)) :
+    TypecheckerM ((l : Q(Nat)) × Q(synthLvl.go $lvls $e' = $l)) := do
+  let key := (⟨lvls⟩, ⟨e'⟩)
+  if let some (l, pf) := (← get).evalSynthLvlFast[key]? then return ⟨l, pf⟩
+  eventually (fun ⟨l, pf⟩ =>
+    modify fun st => { st with evalSynthLvlFast := st.evalSynthLvlFast.insert key (l, pf) }) do
   match e' with
   | ~q(@CheckedDef.val _ $E' $defn) =>
-    let ⟨l, hl⟩ ← projDefOrAxLvl q(($defn).l) defn
+    let ⟨l, hl⟩ ← projDefOrAxLvlM q(($defn).l) defn
     return ⟨l, q(((synthLvl_go_of_isClosed ($defn).val ($defn).wf_val.isClosed $lvls).trans
       ($defn).wf_val.lvl_eq_synthLvl.symm).trans $hl)⟩
   | ~q(CheckedAx.val $ax) =>
-    let ⟨l, hl⟩ ← projDefOrAxLvl q(($ax).l) ax
+    let ⟨l, hl⟩ ← projDefOrAxLvlM q(($ax).l) ax
     return ⟨l, q(((synthLvl_go_of_isClosed ($ax).val ($ax).wf_val.isClosed $lvls).trans
       ($ax).wf_val.lvl_eq_synthLvl.symm).trans $hl)⟩
   | ~q(.ax _ $A) =>
-    let ⟨l, hl⟩ ← evalSynthLvlFast lvls A
+    let ⟨l, hl⟩ ← evalSynthLvlFastM lvls A
     return ⟨l, hl⟩
   | ~q(.bvar $i) =>
-    let ⟨r, hr⟩ ← evalNatListGetD lvls i
+    let ⟨r, hr⟩ ← evalNatListGetDM lvls i
     return ⟨r, hr⟩
   | ~q(.pi $A $B) | ~q(.sigma $A $B) =>
-    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
-    let ⟨k', hk'⟩ ← evalSynthLvlFast q($k :: $lvls) B
-    let ⟨l, hl⟩ ← simplifyNat q(max $k $k')
+    let ⟨k, hk⟩ ← evalSynthLvlFastM lvls A
+    let ⟨k', hk'⟩ ← evalSynthLvlFastM q($k :: $lvls) B
+    let ⟨l, hl⟩ ← simplifyNatM q(max $k $k')
     return ⟨l, q((congrArg₂ max $hk
       ((congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hk')).trans $hl)⟩
   | ~q(.Id $A _ _) =>
-    let ⟨l, hl⟩ ← evalSynthLvlFast lvls A
+    let ⟨l, hl⟩ ← evalSynthLvlFastM lvls A
     return ⟨l, hl⟩
   | ~q(.lam $A $b) =>
-    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
-    let ⟨k', hk'⟩ ← evalSynthLvlFast q($k :: $lvls) b
-    let ⟨l, hl⟩ ← simplifyNat q(max $k $k')
+    let ⟨k, hk⟩ ← evalSynthLvlFastM lvls A
+    let ⟨k', hk'⟩ ← evalSynthLvlFastM q($k :: $lvls) b
+    let ⟨l, hl⟩ ← simplifyNatM q(max $k $k')
     return ⟨l, q((congrArg₂ max $hk
       ((congrArg (fun x => synthLvl.go (x :: $lvls) $b) $hk).trans $hk')).trans $hl)⟩
   | ~q(.app $B _ $a) =>
-    let ⟨k, hk⟩ ← evalSynthLvlFast lvls a
-    let ⟨l, hl⟩ ← evalSynthLvlFast q($k :: $lvls) B
+    let ⟨k, hk⟩ ← evalSynthLvlFastM lvls a
+    let ⟨l, hl⟩ ← evalSynthLvlFastM q($k :: $lvls) B
     return ⟨l, q((congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hl)⟩
   | ~q(.pair _ $t $u) =>
-    let ⟨k, hk⟩ ← evalSynthLvlFast lvls t
-    let ⟨k', hk'⟩ ← evalSynthLvlFast lvls u
-    let ⟨l, hl⟩ ← simplifyNat q(max $k $k')
+    let ⟨k, hk⟩ ← evalSynthLvlFastM lvls t
+    let ⟨k', hk'⟩ ← evalSynthLvlFastM lvls u
+    let ⟨l, hl⟩ ← simplifyNatM q(max $k $k')
     return ⟨l, q((congrArg₂ max $hk $hk').trans $hl)⟩
   | ~q(.fst $A _ _) =>
-    let ⟨l, hl⟩ ← evalSynthLvlFast lvls A
+    let ⟨l, hl⟩ ← evalSynthLvlFastM lvls A
     return ⟨l, hl⟩
   | ~q(.snd $A $B _) =>
-    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
-    let ⟨l, hl⟩ ← evalSynthLvlFast q($k :: $lvls) B
+    let ⟨k, hk⟩ ← evalSynthLvlFastM lvls A
+    let ⟨l, hl⟩ ← evalSynthLvlFastM q($k :: $lvls) B
     return ⟨l, q((congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hl)⟩
   | ~q(.refl $t) =>
-    let ⟨l, hl⟩ ← evalSynthLvlFast lvls t
+    let ⟨l, hl⟩ ← evalSynthLvlFastM lvls t
     return ⟨l, hl⟩
   | ~q(.idRec _ _ $r _ _) =>
-    let ⟨l, hl⟩ ← evalSynthLvlFast lvls r
+    let ⟨l, hl⟩ ← evalSynthLvlFastM lvls r
     return ⟨l, hl⟩
   | ~q(.univ $n) =>
-    let ⟨l, hl⟩ ← simplifyNat q($n + 1)
+    let ⟨l, hl⟩ ← simplifyNatM q($n + 1)
     return ⟨l, hl⟩
   | ~q(.el $a) =>
-    let ⟨k, hk⟩ ← evalSynthLvlFast lvls a
-    let ⟨l, hl⟩ ← simplifyNat q($k - 1)
+    let ⟨k, hk⟩ ← evalSynthLvlFastM lvls a
+    let ⟨l, hl⟩ ← simplifyNatM q($k - 1)
     return ⟨l, q((congrArg (· - 1) $hk).trans $hl)⟩
   | ~q(.code $A) =>
-    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
-    let ⟨l, hl⟩ ← simplifyNat q($k + 1)
+    let ⟨k, hk⟩ ← evalSynthLvlFastM lvls A
+    let ⟨l, hl⟩ ← simplifyNatM q($k + 1)
     return ⟨l, q((congrArg (· + 1) $hk).trans $hl)⟩
   | e =>
-    let ⟨l, hl⟩ ← simplifyNat q(synthLvl.go $lvls $e)
+    let ⟨l, hl⟩ ← simplifyNatM q(synthLvl.go $lvls $e)
     return ⟨l, hl⟩
+
+def evalSynthLvlFast (lvls : Q(List Nat)) (e' : Q(Expr Lean.Name)) :
+    Lean.MetaM ((l : Q(Nat)) × Q(synthLvl.go $lvls $e' = $l)) :=
+  TypecheckerM.run (evalSynthLvlFastM lvls e')
 
 private theorem ax_lookup_cast {E : Axioms Lean.Name} {c : Lean.Name}
     {A A' : Expr Lean.Name} {l : Nat} (hA : A = A')
@@ -1209,18 +1393,18 @@ partial def checkTp (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (T : Q(Expr Lean.Nam
     modify fun st => { st with checkTp := st.checkTp.insert key pf }) do
   match T with
   | ~q(.pi $A $B) => do
-    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
-    let ⟨k', _⟩ ← evalSynthLvlFast q($k :: ($vΓ).toLvls) q($B)
-    let leq ← equateNat q($l) q(max $k $k')
+    let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($A)
+    let ⟨k', _⟩ ← evalSynthLvlFastM q($k :: ($vΓ).toLvls) q($B)
+    let leq ← equateNatM q($l) q(max $k $k')
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vAeq⟩ ← evalTpId q($vΓ) q($A)
     let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($k') q($B)
     return q(fun vΓ =>
       $leq ▸ WfTp.pi ($Bwf (vΓ.snoc ($vAeq vΓ ($Awf vΓ)))))
   | ~q(.sigma $A $B) => do
-    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
-    let ⟨k', _⟩ ← evalSynthLvlFast q($k :: ($vΓ).toLvls) q($B)
-    let leq ← equateNat q($l) q(max $k $k')
+    let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($A)
+    let ⟨k', _⟩ ← evalSynthLvlFastM q($k :: ($vΓ).toLvls) q($B)
+    let leq ← equateNatM q($l) q(max $k $k')
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vAeq⟩ ← evalTpId q($vΓ) q($A)
     let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($k') q($B)
@@ -1235,14 +1419,14 @@ partial def checkTp (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (T : Q(Expr Lean.Nam
       have := $vAeq vΓ ($Awf vΓ)
       WfTp.Id ($awf vΓ this) ($bwf vΓ this))
   | ~q(.univ $n) => do
-    let ln ← equateNat q($l) q($n + 1)
-    let ⟨uMax, huMax⟩ ← getAxiomsUMaxEq E
-    let nmax ← ltNat q($n) uMax
+    let ln ← equateNatM q($l) q($n + 1)
+    let ⟨uMax, huMax⟩ ← getAxiomsUMaxEqM E
+    let nmax ← ltNatM q($n) uMax
     return q(fun vΓ =>
       $ln ▸ WfTp.univ vΓ.wf_ctx (($huMax).symm ▸ $nmax))
   | ~q(.el $a) => do
-    let ⟨uMax, huMax⟩ ← getAxiomsUMaxEq E
-    let lmax ← ltNat q($l) uMax
+    let ⟨uMax, huMax⟩ ← getAxiomsUMaxEqM E
+    let lmax ← ltNatM q($l) uMax
     let awf ← checkTm q($vΓ) q($l + 1) q(.univ $l) q($a)
     return q(fun vΓ =>
       WfTp.el ($awf vΓ (ValEqTp.univ vΓ.wf_ctx (($huMax).symm ▸ $lmax))))
@@ -1283,9 +1467,9 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
   match t with
   | ~q(@CheckedDef.val _ $E' $defn) => do
     -- Ensure the definition uses a subset of the available axioms.
-    let le ← checkAxiomsLe q($E') q($E)
-    let ⟨dl, hdl⟩ ← projDefOrAxLvl q(($defn).l) defn
-    let hl ← equateNat q($l) dl
+    let le ← checkAxiomsLeM q($E') q($E)
+    let ⟨dl, hdl⟩ ← projDefOrAxLvlM q(($defn).l) defn
+    let hl ← equateNatM q($l) dl
     let nfTp : Q(Val Lean.Name) :=
       match ← reduceAxProj? q(($defn).nfTp) with
       | some v => v
@@ -1294,9 +1478,9 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
     return ⟨nfTp, q(fun vΓ =>
       wk_closed_val vΓ.wf_ctx $le (($hl).trans ($hdl).symm) ($defn).wf_nfTp ($defn).wf_val)⟩
   | ~q(CheckedAx.val $ax) => do
-    let le ← checkAxiomsLe q(($ax).snocAxioms) q($E)
-    let ⟨al, hal⟩ ← projDefOrAxLvl q(($ax).l) ax
-    let hl ← equateNat q($l) al
+    let le ← checkAxiomsLeM q(($ax).snocAxioms) q($E)
+    let ⟨al, hal⟩ ← projDefOrAxLvlM q(($ax).l) ax
+    let hl ← equateNatM q($l) al
     let nfTp : Q(Val Lean.Name) :=
       match ← reduceAxProj? q(($ax).nfTp) with
       | some v => v
@@ -1306,10 +1490,10 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       wk_closed_val vΓ.wf_ctx $le (($hl).trans ($hal).symm)
         (($ax).wf_nfTp.of_axioms_le ($ax).le_snocAxioms) ($ax).wf_val)⟩
   | ~q(.ax $c $A) => do
-    let .inl ⟨A', l', get⟩ ← lookupAxiom q($E) q($c)
+    let .inl ⟨A', l', get⟩ ← lookupAxiomM q($E) q($c)
       | throwError "could not find constant '{c}' in environment{Lean.indentExpr E}"
-    let leq ← equateNat q($l) q($l')
-    let some hA ← proveExprEq? q($A) q($A')
+    let leq ← equateNatM q($l) q($l')
+    let some hA ← proveExprEqM? q($A) q($A')
       | throwError "type mismatch for axiom '{c}':{Lean.indentExpr A}\nvs{Lean.indentExpr A'}"
     let get' : Q(∃ h, $E $c = some ⟨($A, $l'), h⟩) := q(ax_lookup_cast $hA $get)
     -- NOTE: could also evaluate in empty environment here and then weaken `ValEqTp`;
@@ -1324,7 +1508,7 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
     )⟩
   | ~q(.bvar $i) => do
     let ⟨vA, m, lk⟩ ← lookupVar q($vΓ) q($i)
-    let lm ← equateNat q($l) q($m)
+    let lm ← equateNatM q($l) q($m)
     return ⟨vA, q(by as_aux_lemma =>
       introv vΓ
       have ⟨_, vA, lk⟩ := $lk vΓ
@@ -1332,12 +1516,12 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       exact ⟨_, vA, WfTm.bvar vΓ.wf_ctx lk⟩
     )⟩
   | ~q(.lam $A $b) => do
-    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
-    let ⟨k', _⟩ ← evalSynthLvlFast q($k :: ($vΓ).toLvls) q($b)
+    let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($A)
+    let ⟨k', _⟩ ← evalSynthLvlFastM q($k :: ($vΓ).toLvls) q($b)
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vAeq⟩ ← evalTpId q($vΓ) q($A)
     let ⟨vB, bB⟩ ← synthTm q(($vA, $k) :: $vΓ) q($k') q($b)
-    let lmax ← equateNat q($l) q(max $k $k')
+    let lmax ← equateNatM q($l) q(max $k $k')
     return ⟨q(.pi $k $k' $vA (.of_val ($vΓ).toEnv $vB)), q(by as_aux_lemma =>
       introv vΓ
       subst_vars
@@ -1351,7 +1535,7 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       . autosubst; apply EqTp.refl_tp A
     )⟩
   | ~q(.app $B $f $a) => do
-    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($a)
+    let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($a)
     let ⟨vA, vApost⟩ ← synthTm q($vΓ) q($k) q($a)
     let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($l) q($B)
     let fwf ← checkTm q($vΓ) q(max $k $l)
@@ -1371,9 +1555,9 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       convert WfTm.app B (autosubst% f) a using 1 <;> simp +zetaDelta only [autosubst]
     )⟩
   | ~q(.pair $B $f $s) => do
-    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($f)
-    let ⟨k', _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($s)
-    let lmax ← equateNat q($l) q(max $k $k')
+    let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($f)
+    let ⟨k', _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($s)
+    let lmax ← equateNatM q($l) q(max $k $k')
     let ⟨vA, fA⟩ ← synthTm q($vΓ) q($k) q($f)
     let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($k') q($B)
     let ⟨vf, vfpost⟩ ← evalTmId q($vΓ) q($f)
@@ -1396,7 +1580,7 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       apply WfTm.pair B f s
     )⟩
   | ~q(.fst $A $B $p) => do
-    let ⟨k', _⟩ ← evalSynthLvlFast q($l :: ($vΓ).toLvls) q($B)
+    let ⟨k', _⟩ ← evalSynthLvlFastM q($l :: ($vΓ).toLvls) q($B)
     let Awf ← checkTp q($vΓ) q($l) q($A)
     let ⟨vA, vApost⟩ ← evalTpId q($vΓ) q($A)
     let Bwf ← checkTp q(($vA, $l) :: $vΓ) q($k') q($B)
@@ -1415,7 +1599,7 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       apply WfTm.fst B p
     )⟩
   | ~q(.snd $A $B $p) => do
-    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
+    let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($A)
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vApost⟩ ← evalTpId q($vΓ) q($A)
     let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($l) q($B)
@@ -1450,7 +1634,7 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       refine ⟨_, ValEqTp.Id vA va va, WfTm.refl a⟩
     )⟩
   | ~q(.idRec $a $M $r $b $h) => do
-    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($a)
+    let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($a)
     let ⟨vA, vApost⟩ ← synthTm q($vΓ) q($k) q($a)
     let ⟨va, vapost⟩ ← evalTmId q($vΓ) q($a)
     let Mwf ← checkTp
@@ -1486,21 +1670,25 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       refine ⟨_, vMb, .idRec M r h⟩
     )⟩
   | ~q(.code $A) => do
-    let rec predNatEq (n : Q(Nat)) : Lean.MetaM (Option ((k : Q(Nat)) × Q($n = $k + 1))) := do
+    let rec predNatEq (n : Q(Nat)) : TypecheckerM (Option ((k : Q(Nat)) × Q($n = $k + 1))) := do
       match n with
       | ~q(Nat.succ $k) => return some ⟨k, q(rfl)⟩
       | ~q($k + 1) => return some ⟨k, q(rfl)⟩
       | ~q(max $a $b) =>
         let some ⟨a', ha⟩ ← predNatEq a | return none
         let some ⟨b', hb⟩ ← predNatEq b | return none
-        let ⟨r, hr⟩ ← simplifyNat q(max $a' $b')
+        let ⟨r, hr⟩ ← simplifyNatM q(max $a' $b')
         have h : Q(max $a $b = $r + 1) :=
           q((congrArg₂ max $ha $hb).trans
             ((Nat.succ_max_succ $a' $b').trans (congrArg (· + 1) $hr)))
         return some ⟨r, h⟩
       | _ =>
+        if let some (k + 1) := n.rawNatLit? then
+          let kE : Q(Nat) := Lean.mkNatLit k
+          let h ← Lean.Meta.mkEqRefl n
+          return some ⟨kE, h⟩
         if !n.hasFVar then
-          if let some (k + 1) ← Lean.Meta.evalNat (← Lean.Meta.whnf n) then
+          if let some (k + 1) ← (Lean.Meta.evalNat (← Lean.Meta.whnf n)).run then
             let kE : Q(Nat) := Lean.mkNatLit k
             let h ← Lean.Meta.mkEqRefl n
             return some ⟨kE, h⟩
@@ -1512,8 +1700,8 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
         | _ => return none
     let some ⟨k, lk⟩ ← predNatEq l
       | throwError "expected _+1, got{Lean.indentExpr l}"
-    let ⟨uMax, huMax⟩ ← getAxiomsUMaxEq E
-    let lmax ← ltNat q($k) uMax
+    let ⟨uMax, huMax⟩ ← getAxiomsUMaxEqM E
+    let lmax ← ltNatM q($k) uMax
     let Awf ← checkTp q($vΓ) q($k) q($A)
     return ⟨q(.univ $k), q(fun vΓ =>
       ($lk).symm ▸ ⟨_, ValEqTp.univ vΓ.wf_ctx (($huMax).symm ▸ $lmax),

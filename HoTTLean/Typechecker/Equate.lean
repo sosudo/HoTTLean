@@ -9,18 +9,25 @@ mutual
 partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
     TypecheckerM Q(∀ {E Γ T U}, $d = Γ.length →
       ValEqTp E Γ $l $vT' T → ValEqTp E Γ $l $vU' U → E ∣ Γ ⊢[$l] T ≡ U) := do
-  let key := (⟨d⟩, ⟨l⟩, ⟨vT'⟩, ⟨vU'⟩)
+  let key : Lean.ExprStructEq × Lean.ExprStructEq × Lean.ExprStructEq × Lean.ExprStructEq :=
+    (⟨d⟩, ⟨l⟩, ⟨vT'⟩, ⟨vU'⟩)
   if let some pf := (← get).equateTp[key]? then return pf
+  let symKey : Lean.ExprStructEq × Lean.ExprStructEq × Lean.ExprStructEq × Lean.ExprStructEq :=
+    (⟨d⟩, ⟨l⟩, ⟨vU'⟩, ⟨vT'⟩)
+  if let some pf := (← get).equateTp[symKey]? then
+    have pf : Q(∀ {E Γ T U}, $d = Γ.length →
+      ValEqTp E Γ $l $vU' T → ValEqTp E Γ $l $vT' U → E ∣ Γ ⊢[$l] T ≡ U) := pf
+    return q(fun h hT hU => ($pf h hU hT).symm_tp)
   eventually (fun pf =>
     modify fun st => { st with equateTp := st.equateTp.insert key pf }) do
-  let vT : Q(Val $χ) ← Lean.Meta.whnf vT'
+  let vT : Q(Val $χ) ← if isValTpCtor vT' then pure vT' else Lean.Meta.whnf vT'
   have _ : $vT =Q $vT' := .unsafeIntro
-  let vU : Q(Val $χ) ← Lean.Meta.whnf vU'
+  let vU : Q(Val $χ) ← if isValTpCtor vU' then pure vU' else Lean.Meta.whnf vU'
   have _ : $vU =Q $vU' := .unsafeIntro
   match vT, vU with
   | ~q(.pi $k $k' $vA $vB), ~q(.pi $m $m' $vA' $vB') => do
-    let keq ← equateNat q($k) q($m)
-    let keq' ← equateNat q($k') q($m')
+    let keq ← equateNatM q($k) q($m)
+    let keq' ← equateNatM q($k') q($m')
     let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
     let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($k) q($vA) q($vB)
     let ⟨Bx', Bxpost'⟩ ← forceClosTp q($d) q($k) q($vA') q($vB')
@@ -40,8 +47,8 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       gcongr
     )
   | ~q(.sigma $k $k' $vA $vB), ~q(.sigma $m $m' $vA' $vB') => do
-    let keq ← equateNat q($k) q($m)
-    let keq' ← equateNat q($k') q($m')
+    let keq ← equateNatM q($k) q($m)
+    let keq' ← equateNatM q($k') q($m')
     let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
     let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($k) q($vA) q($vB)
     let ⟨Bx', Bxpost'⟩ ← forceClosTp q($d) q($k) q($vA') q($vB')
@@ -61,7 +68,7 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       gcongr
     )
   | ~q(.Id $k $vA $va $vb), ~q(.Id $m $vA' $va' $vb') => do
-    let keq ← equateNat q($k) q($m)
+    have : $k =Q $m := .unsafeIntro
     let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
     let aeq ← equateTm q($d) q($k) q($vA) q($va) q($va')
     let beq ← equateTm q($d) q($k) q($vA) q($vb) q($vb')
@@ -69,7 +76,6 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       introv _ vT vU
       have ⟨_, _, _, _, vA, va, vb, eq⟩ := vT.inv_Id
       have ⟨_, _, _, _, vA', va', vb', eq'⟩ := vU.inv_Id
-      have hkm : $k = $m := $keq
       subst_vars
       apply eq.trans_tp _ |>.trans_tp eq'.symm_tp
       have Aeq := $Aeq rfl vA vA'
@@ -246,7 +252,7 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
       apply EqTm.refl_tm (eqt.wf_right.conv eq)
     )
   | ~q(.bvar $i), ~q(.bvar $j) => do
-    let ij ← equateNat q($i) q($j)
+    let ij ← equateNatM q($i) q($j)
     return q(by as_aux_lemma =>
       introv deq nt nu
       have ⟨_, lk, eqt, eq⟩ := nt.inv_bvar
@@ -258,7 +264,7 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
       apply EqTm.refl_tm eqt.wf_right
     )
   | ~q(.app $k _ $vA $nf $va), ~q(.app $m _ _ $nf' $va') => do
-    let km ← equateNat k m
+    have : $k =Q $m := .unsafeIntro
     let feq ← equateNeutTm q($d) q($nf) q($nf')
     let aeq ← equateTm q($d) q($k) q($vA) q($va) q($va')
     return q(by as_aux_lemma =>
@@ -281,7 +287,7 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
       exact EqTm.cong_app Beq feq aeq
     )
   | ~q(.fst _ $k' $p), ~q(.fst _ $m' $p') => do
-    let km' ← equateNat q($k') q($m')
+    let _ ← equateNatM q($k') q($m')
     let peq ← equateNeutTm q($d) q($p) q($p')
     return q(by as_aux_lemma =>
       introv deq nt nu
@@ -301,7 +307,7 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
       exact EqTm.cong_fst Aeq Beq peq
     )
   | ~q(.snd $k _ $p), ~q(.snd $m _ $p') => do
-    let km ← equateNat q($k) q($m)
+    let _ ← equateNatM q($k) q($m)
     let peq ← equateNeutTm q($d) q($p) q($p')
     return q(by as_aux_lemma =>
       introv deq nt nu
@@ -322,8 +328,8 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
         exact EqTm.cong_snd Aeq Beq peq
     )
   | ~q(.idRec $k $k' $vA $va $cM $vr $nh), ~q(.idRec $m $m' $vA' $va' $cM' $vr' $nh') => do
-    let km ← equateNat q($k) q($m)
-    let km' ← equateNat q($k') q($m')
+    have : $k =Q $m := .unsafeIntro
+    have : $k' =Q $m' := .unsafeIntro
     let heq ← equateNeutTm q($d) q($nh) q($nh')
     let ⟨Mx, Mxpost⟩ ← forceClos₂Tp
       q($d) q($k) q($k) q($vA) q(.Id $k $vA $va (.neut (.bvar $d) $vA)) q($cM)

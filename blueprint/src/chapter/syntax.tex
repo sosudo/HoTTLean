@@ -70,6 +70,41 @@ hypotheses, replacing the monomorphic prelude duplicates \texttt{Identity.rfl$_0
 \texttt{symm$_0$/$_1$}, \texttt{trans$_0$/$_1$}, and \texttt{sorryAx$_0$/$_1$/$_2$} with
 universe-polymorphic schemas.
 
+\paragraph{Certifying NbE typechecker optimizations (\texttt{\#142}).}
+To reduce elaboration time and proof-term duplication while keeping all
+\texttt{CheckedDef} and \texttt{CheckedAx} declarations kernel-checked under
+\texttt{safety := .safe} (\texttt{bench/measure.lean} additionally sets
+\texttt{Elab.async := false}), the certifying typechecker
+applies five targeted optimizations:
+(i) in \texttt{HoTTLean/Typechecker/Synth.lean}, \texttt{proveNameNe} and
+\texttt{proveCompatEqM} peel \texttt{Lean.Name.mkNum} / \texttt{Lean.Name.num} and
+cancel trailing \texttt{Nat.succ} / \texttt{+ k} structurally without runtime
+\texttt{simp} tactics, eliminating the duplicate \texttt{proveNameNe} call in
+\texttt{lookupAxiomM} and restoring metavariable state and \texttt{MessageLog} on
+every failing speculative branch (including \texttt{proveByOmega} in
+\texttt{HoTTLean/Typechecker/Util.lean});
+(ii) \texttt{HoTTLean/Typechecker/Cache.lean} adds per-run \texttt{TypecheckerM}
+caches for \texttt{lookupAxiomM}, \texttt{checkAxiomsLeM},
+\texttt{getAxiomsUMaxEqM}, \texttt{proveNameEqM?}, \texttt{proveNameNeM},
+\texttt{proveExprEqM?}, \texttt{proveCompatEqM}, \texttt{evalSynthLvlM},
+\texttt{evalSynthLvlFastM}, \texttt{simplifyNatM}, \texttt{proveLeMaxM?},
+\texttt{equateNatM}, \texttt{ltNatM}, and \texttt{leNatM}, shared across
+\texttt{computeAxiomsM} and checking in \texttt{HoTTLean/Frontend/Commands.lean};
+(iii) constructor guards (\texttt{isExprTpCtor}, \texttt{isExprTmCtor},
+\texttt{isValTpCtor}) skip unnecessary \texttt{Lean.Meta.whnf} calls in
+\texttt{evalTp}, \texttt{evalTm}, \texttt{evalValTp}, and \texttt{equateTp};
+\texttt{equateTp} also checks symmetric cache hits via \texttt{EqTp.symm\_tp},
+and dead \texttt{equateNat} calls are removed from \texttt{.Id} and
+\texttt{equateNeutTm} (\texttt{.app}, \texttt{.idRec}), while \texttt{.fst} and
+\texttt{.snd} switch to cached \texttt{equateNatM} (discarding the proof);
+(iv) \texttt{evalNatListGetDGoM} uses \texttt{list\_nat\_getD\_congr} instead of
+per-step typeclass synthesis, and \texttt{evalTm}/\texttt{evalNeutTm} index
+\texttt{.bvar} structurally over \texttt{List.cons} and \texttt{TpEnv.toEnv};
+(v) \texttt{peelAddConst} skips \texttt{isDefEq} on plain \texttt{Nat} literals,
+\texttt{addCheckedDef} \texttt{let}-binds \texttt{wf\_nfTp} before maximal sharing,
+and \texttt{bench/measure.lean} computes \texttt{uMax} post-\texttt{\#143} and
+fixes \texttt{sz\_nfTp\_deep} to report \texttt{vT.numObjs}.
+
 \textbf{The Context Rules}
 \[
 \begin{bprooftree}

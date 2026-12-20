@@ -15,7 +15,8 @@ Each definition adds one more level of nesting to the previous pair structure.
 -/
 elab "#sample_pairs" n:num : command => liftTermElabM do
   let sigma_mk := Lean.mkConst ``Sigma.mk [1, 1]
-  let mut tm := mkAppN sigma_mk #[.sort 1, .lam default (.sort 1) (.sort 1) default, (.bvar 0), (.bvar 0)]
+  let mut tm := mkAppN sigma_mk
+    #[.sort 1, .lam default (.sort 1) (.sort 1) default, (.bvar 0), (.bvar 0)]
   let mut pair := Expr.lam `x (.sort 1) tm default
   for i in [0 : n.getNat] do
     let name : Name := Name.anonymous.str s!"benchDef_pair_{i}"

@@ -245,3 +245,8 @@ mltt noncomputable def use_myax_overlap6.{u, v, w, x, y, z}
     (B : Type (max (max v x) z)) : (_ : A) × A :=
   ⟨myax.{max (max u w) y, max (max v x) z} A B,
    myax.{max (max u w) y, max (max u w) y} A A⟩
+
+-- Regression test for `cancelNatEqHyp` (`Nat.add_right_cancel` argument order).
+mltt noncomputable def trigger_add_right_cancel.{u, v}
+    (A : Type (u + 1)) (B : Type (v + 1)) : (_ : A) × B :=
+  ⟨a1.{u + 1} A, a1.{v + 1} B⟩

@@ -4,6 +4,8 @@ namespace SynthLean
 namespace TypecheckerM
 open Lean
 
+/-- Per-run memoization tables for `TypecheckerM`. Caches omit `lctx` from keys, so a single
+`TypecheckerM.run` must stay in a fixed local context (do not cross `withLocalDecl`). -/
 structure Caches where
   checkTp : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) Expr := {}
   checkTm : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq) Expr := {}
@@ -37,12 +39,24 @@ structure Caches where
   evalSnd : Std.HashMap (ExprStructEq) (Expr × Expr) := {}
   evalIdRec :
     Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-
-inductive TypecheckerM.CacheEntry
-  | checkTp (vΓ l T : ExprStructEq)
-  | checkTm (vΓ l T t : ExprStructEq)
-  | synthTm (vΓ l t : ExprStructEq)
-  deriving BEq, Hashable
+  evalSynthLvl : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
+  evalSynthLvlFast : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
+  lookupAxiom :
+    Std.HashMap (ExprStructEq × ExprStructEq) (Sum (Expr × Expr × Expr) Expr) := {}
+  checkAxiomsLe : Std.HashMap (ExprStructEq × ExprStructEq) Expr := {}
+  getAxiomsUMaxEq : Std.HashMap ExprStructEq (Expr × Expr) := {}
+  proveNameEq? : Std.HashMap (ExprStructEq × ExprStructEq) (Option Expr) := {}
+  proveNameNe : Std.HashMap (ExprStructEq × ExprStructEq) (Option Expr) := {}
+  proveExprEq? : Std.HashMap (ExprStructEq × ExprStructEq) (Option Expr) := {}
+  proveCompatEq :
+    Std.HashMap
+      (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq)
+      (Option Expr) := {}
+  simplifyNat : Std.HashMap ExprStructEq (Expr × Expr) := {}
+  proveLeMax? : Std.HashMap (ExprStructEq × ExprStructEq) (Option Expr) := {}
+  equateNat : Std.HashMap (ExprStructEq × ExprStructEq) Expr := {}
+  ltNat : Std.HashMap (ExprStructEq × ExprStructEq) Expr := {}
+  leNat : Std.HashMap (ExprStructEq × ExprStructEq) Expr := {}
 
 end TypecheckerM
 
