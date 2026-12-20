@@ -70,7 +70,7 @@ theorem eq_synthLvl :
     (∀ {Γ l A}, E ∣ Γ ⊢[l] A → l = synthLvl Γ A) ∧
     (∀ {Γ l A t}, E ∣ Γ ⊢[l] t : A → l = synthLvl Γ t) := by
   mutual_induction WfTp
-  all_goals intros; try exact True.intro
+  all_goals intros
   case bvar lk _ => simp [synthLvl, synthLvl.go, lk.lt_length, lk.lvl_eq]
   all_goals grind [synthLvl, synthLvl.go]
 
@@ -114,7 +114,7 @@ noncomputable def synthTp (Γ : Ctx χ) : Expr χ → Expr χ
 attribute [local grind .] synthTp EqTp.symm_tp EqTp.trans_tp EqTp.refl_tp in
 theorem WfTm.tp_eq_synthTp : ∀ {Γ l A t}, E ∣ Γ ⊢[l] t : A → E ∣ Γ ⊢[l] A ≡ synthTp Γ t := by
   mutual_induction WfTm
-  all_goals intros; try exact True.intro
+  all_goals intros
   case ax A _ _ =>
     simp only [synthTp]
     apply EqTp.refl_tp A

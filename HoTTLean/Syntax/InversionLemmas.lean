@@ -11,37 +11,21 @@ and inference rules with fewer presuppositions. -/
 
 theorem WfTp.inv_pi {Γ A B l₀ l l'} : E ∣ Γ ⊢[l₀] .pi l l' A B →
     l₀ = max l l' ∧ (E ∣ (A,l) :: Γ ⊢[l'] B) := by
-  suffices
-      ∀ {Γ l A}, E ∣ Γ ⊢[l] A → ∀ {A' B l₁ l₂}, A = .pi l₁ l₂ A' B →
-        l = max l₁ l₂ ∧ (E ∣ (A', l₁) :: Γ ⊢[l₂] B) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> grind
+  mutual_induction WfTp <;> grind
 
 theorem WfTp.inv_sigma {Γ A B l₀ l l'} : E ∣ Γ ⊢[l₀] .sigma l l' A B →
     l₀ = max l l' ∧ (E ∣ (A,l) :: Γ ⊢[l'] B) := by
-  suffices
-      ∀ {Γ l A}, E ∣ Γ ⊢[l] A → ∀ {A' B l₁ l₂}, A = .sigma l₁ l₂ A' B →
-        l = max l₁ l₂ ∧ (E ∣ (A', l₁) :: Γ ⊢[l₂] B) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> grind
+  mutual_induction WfTp <;> grind
 
 theorem WfTp.inv_Id {Γ A t u l₀ l} : E ∣ Γ ⊢[l₀] .Id l A t u →
     l₀ = l ∧ (E ∣ Γ ⊢[l] t : A) ∧ (E ∣ Γ ⊢[l] u : A) := by
-  suffices
-      ∀ {Γ l₀ T}, E ∣ Γ ⊢[l₀] T → ∀ {l t u}, T = .Id l A t u →
-        l₀ = l ∧ (E ∣ Γ ⊢[l] t : A) ∧ (E ∣ Γ ⊢[l] u : A) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> grind
+  mutual_induction WfTp <;> grind
 
 theorem WfTp.inv_univ {Γ l₀ l} : E ∣ Γ ⊢[l₀] .univ l → l₀ = l+1 := by
-  suffices ∀ {Γ l A}, E ∣ Γ ⊢[l] A → ∀ {l₁}, A = .univ l₁ → l = l₁+1 from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> grind
+  mutual_induction WfTp <;> grind
 
 theorem WfTp.inv_el {Γ a l} : E ∣ Γ ⊢[l] .el a → E ∣ Γ ⊢[l+1] a : .univ l := by
-  suffices ∀ {Γ l A}, E ∣ Γ ⊢[l] A → ∀ {a}, A = .el a → E ∣ Γ ⊢[l+1] a : .univ l from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> grind
+  mutual_induction WfTp <;> grind
 
 /-! ## Smart constructors -/
 
@@ -233,48 +217,28 @@ theorem WfTp.Id_bvar {Γ A t l} : E ∣ Γ ⊢[l] t : A →
 
 theorem WfTm.inv_ax {Γ A C c l₀} : E ∣ Γ ⊢[l₀] .ax c A : C →
     ∃ Al, E c = some Al ∧ A = Al.val.1 ∧ l₀ = Al.val.2 ∧ (E ∣ Γ ⊢[l₀] C ≡ Al.val.1) := by
-  suffices
-      ∀ {Γ l₀ C t}, E ∣ Γ ⊢[l₀] t : C → ∀ {c A}, t = .ax c A → ∃ Al,
-        E c = some Al ∧ A = Al.val.1 ∧ l₀ = Al.val.2 ∧ (E ∣ Γ ⊢[l₀] C ≡ Al.val.1) from
-    fun h => this h rfl
-  mutual_induction WfCtx
-  all_goals try grind
+  mutual_induction WfTm
   case ax =>
-    intros; rename_i Γ Ec A _ _ _ _ eq; cases eq
+    intros; rename_i Ec A _ _ eq; cases eq
     exact ⟨_, Ec, rfl, rfl, .refl_tp A⟩
   case conv => grind [EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
 
 theorem WfTm.inv_bvar {Γ A i l} : E ∣ Γ ⊢[l] .bvar i : A →
     ∃ B, Lookup Γ i B l ∧ (E ∣ Γ ⊢[l] A ≡ B) := by
-  suffices
-      ∀ {Γ l C t}, E ∣ Γ ⊢[l] t : C → ∀ {i}, t = .bvar i → ∃ B,
-        Lookup Γ i B l ∧ (E ∣ Γ ⊢[l] C ≡ B) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;>
+  mutual_induction WfTm <;>
     grind [EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp, WfCtx.lookup_wf]
 
 theorem WfTm.inv_lam {Γ A C b l₀ l l'} : E ∣ Γ ⊢[l₀] .lam l l' A b : C →
     l₀ = max l l' ∧ ∃ B,
       (E ∣ (A, l) :: Γ ⊢[l'] b : B) ∧ (E ∣ Γ ⊢[max l l'] C ≡ .pi l l' A B) := by
-  suffices
-      ∀ {Γ l C t}, E ∣ Γ ⊢[l] t : C → ∀ {A b l₁ l₂}, t = .lam l₁ l₂ A b →
-        l = max l₁ l₂ ∧ ∃ B,
-          (E ∣ (A, l₁) :: Γ ⊢[l₂] b : B) ∧ (E ∣ Γ ⊢[max l₁ l₂] C ≡ .pi l₁ l₂ A B) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;>
-    try grind [WfTp.pi, WfTm.wf_tp, EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
+  mutual_induction WfTm <;>
+    grind [WfTp.pi, WfTm.wf_tp, EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
 
 theorem WfTm.inv_app {Γ B C f a l₀ l l'} : E ∣ Γ ⊢[l₀] .app l l' B f a : C →
     l₀ = l' ∧ ∃ A,
       (E ∣ Γ ⊢[max l l'] f : .pi l l' A B) ∧ (E ∣ Γ ⊢[l] a : A) ∧
       (E ∣ Γ ⊢[l'] C ≡ B.subst a.toSb) := by
-  suffices
-      ∀ {Γ l₀ C t}, E ∣ Γ ⊢[l₀] t : C → ∀ {B f a l l'}, t = .app l l' B f a →
-        l₀ = l' ∧ ∃ A,
-          (E ∣ Γ ⊢[max l l'] f : .pi l l' A B) ∧ (E ∣ Γ ⊢[l] a : A) ∧
-          (E ∣ Γ ⊢[l'] C ≡ B.subst a.toSb) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;>
+  mutual_induction WfTm <;>
     grind [InvProof.tp_inst, WfTp.wf_ctx, EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
 
 theorem WfTm.inv_pair {Γ B C t u l₀ l l'} : E ∣ Γ ⊢[l₀] .pair l l' B t u : C →
@@ -282,42 +246,22 @@ theorem WfTm.inv_pair {Γ B C t u l₀ l l'} : E ∣ Γ ⊢[l₀] .pair l l' B t
       (E ∣ Γ ⊢[l] t : A) ∧
       (E ∣ Γ ⊢[l'] u : B.subst t.toSb) ∧
       (E ∣ Γ ⊢[l₀] C ≡ .sigma l l' A B) := by
-  suffices
-      ∀ {Γ l C t}, E ∣ Γ ⊢[l] t : C → ∀ {B t' u' l₁ l₂}, t = .pair l₁ l₂ B t' u' →
-        l = max l₁ l₂ ∧ ∃ A,
-          (E ∣ Γ ⊢[l₁] t' : A) ∧
-          (E ∣ Γ ⊢[l₂] u' : B.subst t'.toSb) ∧
-          (E ∣ Γ ⊢[l] C ≡ .sigma l₁ l₂ A B) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;>
+  mutual_induction WfTm <;>
     grind [WfTp.sigma, WfTm.wf_tp, EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
 
 theorem WfTm.inv_fst {Γ A B C p l₀ l l'} : E ∣ Γ ⊢[l₀] .fst l l' A B p : C →
     l₀ = l ∧ (E ∣ Γ ⊢[max l l'] p : .sigma l l' A B) ∧ (E ∣ Γ ⊢[l₀] C ≡ A) := by
-  suffices
-      ∀ {Γ l C t}, E ∣ Γ ⊢[l] t : C → ∀ {A B p l₁ l₂}, t = .fst l₁ l₂ A B p →
-        l = l₁ ∧ (E ∣ Γ ⊢[max l₁ l₂] p : .sigma l₁ l₂ A B) ∧ (E ∣ Γ ⊢[l] C ≡ A) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> grind [EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
+  mutual_induction WfTm <;> grind [EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
 
 theorem WfTm.inv_snd {Γ A B C p l₀ l l'} : E ∣ Γ ⊢[l₀] .snd l l' A B p : C →
     l₀ = l' ∧ (E ∣ Γ ⊢[max l l'] p : .sigma l l' A B) ∧
       (E ∣ Γ ⊢[l₀] C ≡ B.subst (Expr.fst l l' A B p).toSb) := by
-  suffices
-      ∀ {Γ l C t}, E ∣ Γ ⊢[l] t : C → ∀ {A B p l₁ l₂}, t = .snd l₁ l₂ A B p →
-        l = l₂ ∧ (E ∣ Γ ⊢[max l₁ l₂] p : .sigma l₁ l₂ A B) ∧
-        (E ∣ Γ ⊢[l] C ≡ B.subst (Expr.fst l₁ l₂ A B p).toSb) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;>
+  mutual_induction WfTm <;>
     grind [InvProof.tp_inst, EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp, WfTm.fst, WfTp.wf_ctx]
 
 theorem WfTm.inv_refl {Γ C t l₀ l} : E ∣ Γ ⊢[l₀] .refl l t : C →
     l₀ = l ∧ ∃ A, (E ∣ Γ ⊢[l] t : A) ∧ (E ∣ Γ ⊢[l] C ≡ .Id l A t t) := by
-  suffices
-      ∀ {Γ l₀ C t'}, E ∣ Γ ⊢[l₀] t' : C → ∀ {l t}, t' = .refl l t →
-        l₀ = l ∧ ∃ A, (E ∣ Γ ⊢[l] t : A) ∧ (E ∣ Γ ⊢[l] C ≡ .Id l A t t) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> grind [WfTp.Id,  EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
+  mutual_induction WfTm <;> grind [WfTp.Id, EqTp.refl_tp, EqTp.symm_tp, EqTp.trans_tp]
 
 theorem WfTm.inv_idRec {Γ M C t r u h l₀ l l'} : E ∣ Γ ⊢[l₀] .idRec l l' t M r u h : C →
     l₀ = l' ∧ ∃ A,
@@ -327,19 +271,9 @@ theorem WfTm.inv_idRec {Γ M C t r u h l₀ l l'} : E ∣ Γ ⊢[l₀] .idRec l 
       (E ∣ Γ ⊢[l] u : A) ∧
       (E ∣ Γ ⊢[l] h : .Id l A t u) ∧
       (E ∣ Γ ⊢[l'] C ≡ M.subst (.snoc u.toSb h)) := by
-  suffices ∀ {Γ l₀ C t'}, E ∣ Γ ⊢[l₀] t' : C → ∀ {t M r u h l l'},
-      t' = .idRec l l' t M r u h → l₀ = l' ∧ ∃ A,
-        (E ∣ Γ ⊢[l] t : A) ∧
-        (E ∣ (.Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0), l) :: (A, l) :: Γ ⊢[l'] M) ∧
-        (E ∣ Γ ⊢[l'] r : M.subst (.snoc t.toSb <| .refl l t)) ∧
-        (E ∣ Γ ⊢[l] u : A) ∧
-        (E ∣ Γ ⊢[l] h : .Id l A t u) ∧
-        (E ∣ Γ ⊢[l'] C ≡ M.subst (.snoc u.toSb h)) from
-    fun h => this h rfl
-  mutual_induction WfCtx
-  all_goals intros; try exact True.intro
-  all_goals rename_i eq; cases eq
-  case refl t M r u h _ _ _ _ _ _ =>
+  mutual_induction WfTm
+  case idRec' =>
+    intros; rename_i t M r u h _ _ _ _ _ _ eq; cases eq
     refine ⟨rfl, _, t, M, r, u, h, ?_⟩
     apply EqTp.refl_tp <| M.subst (WfSb.snoc (WfSb.toSb u) _ _)
     . grind [WfTp.Id_bvar, WfTp.wf_ctx]
@@ -348,13 +282,9 @@ theorem WfTm.inv_idRec {Γ M C t r u h l₀ l l'} : E ∣ Γ ⊢[l₀] .idRec l 
 
 theorem WfTm.inv_code {Γ A C l₀} : E ∣ Γ ⊢[l₀] .code A : C →
     ∃ l, l₀ = l+1 ∧ (E ∣ Γ ⊢[l] A) ∧ (E ∣ Γ ⊢[l+1] C ≡ .univ l) := by
-  suffices
-      ∀ {Γ l C t}, E ∣ Γ ⊢[l] t : C → ∀ {A}, t = .code A →
-        ∃ l₁, l = l₁+1 ∧ (E ∣ Γ ⊢[l₁] A) ∧ (E ∣ Γ ⊢[l₁+1] C ≡ .univ l₁) from
-    fun h => this h rfl
-  mutual_induction WfCtx <;> try grind [EqTp.refl_tp, WfTp.univ, WfTp.wf_ctx]
+  mutual_induction WfTm <;> try grind [EqTp.refl_tp, WfTp.univ, WfTp.wf_ctx]
   case conv =>
-    intros; rename_i ih _ _ eq
+    intros; rename_i ih _ eq
     obtain ⟨_, rfl, _⟩ := ih eq
     grind [EqTp.trans_tp, EqTp.symm_tp]
 

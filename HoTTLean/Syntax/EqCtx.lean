@@ -16,7 +16,7 @@ inductive EqCtx (E : Axioms χ) : Ctx χ → Ctx χ → Prop
     EqCtx E Γ Γ' → E ∣ Γ ⊢[l] A ≡ A' → E ∣ Γ' ⊢[l] A ≡ A' → EqCtx E ((A, l) :: Γ) ((A', l) :: Γ')
 
 theorem EqCtx.refl : WfCtx E Γ → EqCtx E Γ Γ := by
-  revert Γ; mutual_induction WfCtx <;> grind [EqCtx.nil, EqCtx.snoc', EqTp.refl_tp]
+  mutual_induction WfCtx <;> grind [EqCtx.nil, EqCtx.snoc', EqTp.refl_tp]
 
 theorem WfCtx.eq_self : WfCtx E Γ → EqCtx E Γ Γ := EqCtx.refl
 

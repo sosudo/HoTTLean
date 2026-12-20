@@ -260,7 +260,6 @@ theorem wf_cod : ∀ {Δ Eᵥ σ Γ}, EnvEqSb E Δ Eᵥ σ Γ → WfCtx E Γ := 
 
 theorem eq_length : ∀ {Δ Eᵥ σ Γ}, EnvEqSb E Δ Eᵥ σ Γ → Eᵥ.length = Γ.length := by
   mutual_induction EnvEqSb
-  all_goals intros; try exact True.intro
   all_goals simp; try grind
 
 theorem lookup_lt {Δ Γ Eᵥ σ i A l} : EnvEqSb E Δ Eᵥ σ Γ → Lookup Γ i A l → i < Eᵥ.length :=
@@ -270,7 +269,7 @@ theorem lookup_eq : ∀ {Δ Eᵥ σ Γ}, (env : EnvEqSb E Δ Eᵥ σ Γ) →
     ∀ {A i l}, (lk : Lookup Γ i A l) →
     ValEqTm E Δ l (Eᵥ[i]'(env.lookup_lt lk)) (σ i) (A.subst σ) := by
   mutual_induction EnvEqSb
-  all_goals intros; try exact True.intro
+  all_goals intros
   case nil lk => cases lk
   case snoc E A v ih _ _ _ _ lk =>
     rcases lk with _ | ⟨_, lk⟩
@@ -287,7 +286,7 @@ theorem mk : ∀ {Γ}, WfCtx E Γ → ∀ {Δ} {Eᵥ : List (Val χ)} {σ},
       ValEqTm E Δ l (Eᵥ[i]'(eq ▸ lk.lt_length)) (σ i) (A.subst σ)) →
     EnvEqSb E Δ Eᵥ σ Γ := by
   mutual_induction WfCtx
-  all_goals intros; try exact True.intro
+  all_goals intros
   case nil eq _ =>
     have := List.length_eq_zero_iff.mp eq.symm
     grind [EnvEqSb.nil]
