@@ -11,19 +11,15 @@ variable {χ : Type*} {E : Axioms χ} {Δ Δ' Γ Γ' Γ'' : Ctx χ}
 /-- The two contexts are judgmentally equal. -/
 inductive EqCtx (E : Axioms χ) : Ctx χ → Ctx χ → Prop
   | nil : EqCtx E [] []
-  /-- Prefer using `EqCtx.snoc`. -/
-  | snoc' {Γ Γ' : Ctx χ} {A A' : Expr χ} {l : Nat} :
-    EqCtx E Γ Γ' → E ∣ Γ ⊢[l] A ≡ A' → E ∣ Γ' ⊢[l] A ≡ A' → EqCtx E ((A, l) :: Γ) ((A', l) :: Γ')
+  | snoc {Γ Γ' : Ctx χ} {A A' : Expr χ} {l : Nat} :
+    EqCtx E Γ Γ' → E ∣ Γ ⊢[l] A ≡ A' → EqCtx E ((A, l) :: Γ) ((A', l) :: Γ')
 
 theorem EqCtx.refl : WfCtx E Γ → EqCtx E Γ Γ := by
-  mutual_induction WfCtx <;> grind [EqCtx.nil, EqCtx.snoc', EqTp.refl_tp]
+  mutual_induction WfCtx <;> grind [EqCtx.nil, EqCtx.snoc, EqTp.refl_tp]
 
 theorem WfCtx.eq_self : WfCtx E Γ → EqCtx E Γ Γ := EqCtx.refl
 
 theorem WfCtx.sb_self : WfCtx E Γ → WfSb E Γ Expr.bvar Γ := WfSb.id
-
-theorem EqCtx.symm : EqCtx E Γ Γ' → EqCtx E Γ' Γ := by
-  intro h; induction h <;> grind [EqCtx.nil, EqCtx.snoc', EqTp.symm_tp]
 
 theorem EqCtx.length_eq : EqCtx E Γ Γ' → Γ.length = Γ'.length := by
   intro eq; induction eq <;> simp [*]
@@ -35,21 +31,40 @@ theorem EqCtx.inv_snoc {A l} : EqCtx E ((A, l) :: Γ) Γ' →
 theorem EqCtx.wf_left : EqCtx E Γ Γ' → WfCtx E Γ := by
   intro eq; induction eq <;> grind [WfCtx.nil, WfCtx.snoc, EqTp.wf_ctx, EqTp.wf_left]
 
-theorem EqCtx.wf_right : EqCtx E Γ Γ' → WfCtx E Γ' := by
-  intro eq; induction eq <;> grind [WfCtx.nil, WfCtx.snoc, EqTp.wf_ctx, EqTp.wf_right]
-
-theorem EqCtx.wf_sb : EqCtx E Γ Γ' → WfSb E Γ Expr.bvar Γ' := by
+private theorem EqCtx.wf_sb_pair :
+    EqCtx E Γ Γ' → WfSb E Γ Expr.bvar Γ' ∧ WfSb E Γ' Expr.bvar Γ := by
   intro h
   induction h
-  case nil => exact WfSb.id WfCtx.nil
-  case snoc' Γ Γ' A A' l _ eq eq' sb =>
-    have wk : WfSb E ((A, l) :: Γ) Expr.wk Γ := WfSb.wk eq.wf_left
-    have wk' : WfSb E ((A, l) :: Γ) Expr.wk Γ' := WfSb.comp wk sb
-    have : WfSb E ((A, l) :: Γ) (Expr.snoc Expr.wk (Expr.bvar 0)) ((A', l) :: Γ') := by
-      apply WfSb.snoc wk' eq'.wf_right
-      have := WfTm.bvar (eq.wf_ctx.snoc eq.wf_left) (Lookup.zero ..)
-      exact this.conv (eq.subst wk)
-    convert this using 1; autosubst
+  case nil => exact ⟨WfSb.id WfCtx.nil, WfSb.id WfCtx.nil⟩
+  case snoc Γ Γ' A A' l _ eq ih =>
+    have eq' : E ∣ Γ' ⊢[l] A ≡ A' := by
+      convert eq.subst ih.2 using 1 <;> autosubst
+    constructor
+    · have wk : WfSb E ((A, l) :: Γ) Expr.wk Γ := WfSb.wk eq.wf_left
+      have wk' : WfSb E ((A, l) :: Γ) Expr.wk Γ' := WfSb.comp wk ih.1
+      have : WfSb E ((A, l) :: Γ) (Expr.snoc Expr.wk (Expr.bvar 0)) ((A', l) :: Γ') := by
+        apply WfSb.snoc wk' eq'.wf_right
+        have := WfTm.bvar (eq.wf_ctx.snoc eq.wf_left) (Lookup.zero ..)
+        exact this.conv (eq.subst wk)
+      convert this using 1; autosubst
+    · have wk : WfSb E ((A', l) :: Γ') Expr.wk Γ' := WfSb.wk eq'.wf_right
+      have wk' : WfSb E ((A', l) :: Γ') Expr.wk Γ := WfSb.comp wk ih.2
+      have : WfSb E ((A', l) :: Γ') (Expr.snoc Expr.wk (Expr.bvar 0)) ((A, l) :: Γ) := by
+        apply WfSb.snoc wk' eq.wf_left
+        have := WfTm.bvar (eq'.wf_ctx.snoc eq'.wf_right) (Lookup.zero ..)
+        exact this.conv (eq'.symm_tp.subst wk)
+      convert this using 1; autosubst
+
+theorem EqCtx.wf_sb : EqCtx E Γ Γ' → WfSb E Γ Expr.bvar Γ' := fun h => (EqCtx.wf_sb_pair h).1
+
+theorem EqCtx.wf_right : EqCtx E Γ Γ' → WfCtx E Γ' := fun h => (EqCtx.wf_sb_pair h).2.wf_dom
+
+theorem EqCtx.symm : EqCtx E Γ Γ' → EqCtx E Γ' Γ := by
+  intro h
+  induction h
+  case nil => exact .nil
+  case snoc _ eq ih =>
+    exact .snoc ih (by convert eq.symm_tp.subst (EqCtx.wf_sb_pair ih).1 using 1 <;> autosubst)
 
 theorem WfTp.conv_ctx : EqCtx E Γ Γ' → E ∣ Γ ⊢[l] A → E ∣ Γ' ⊢[l] A := by
   intro eq A
@@ -74,9 +89,6 @@ theorem WfSb.conv_dom : EqCtx E Δ Δ' → WfSb E Δ σ Γ → WfSb E Δ' σ Γ 
 theorem WfSb.conv_cod : EqCtx E Γ Γ' → WfSb E Δ σ Γ → WfSb E Δ σ Γ' := by
   intro eq σ
   exact σ.comp eq.wf_sb
-
-theorem EqCtx.snoc : EqCtx E Γ Γ' → E ∣ Γ ⊢[l] A ≡ A' → EqCtx E ((A, l) :: Γ) ((A', l) :: Γ') :=
-  fun Γ A => .snoc' Γ A (A.conv_ctx Γ)
 
 theorem EqCtx.trans : EqCtx E Γ Γ' → EqCtx E Γ' Γ'' → EqCtx E Γ Γ'' := by
   intro h h'; induction h generalizing Γ''

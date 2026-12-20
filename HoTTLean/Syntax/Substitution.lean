@@ -356,6 +356,417 @@ theorem Id_bvar : WfCtx E Γ → E ∣ Γ ⊢[l] A → E ∣ Γ ⊢[l] t : A →
     E ∣ (A, l) :: Γ ⊢[l] .Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0) :=
   fun Γ A t => WfTp.Id' (tp_wk Γ A A) (tm_wk Γ A t) (.bvar (Γ.snoc A) (.zero ..))
 
+/-! ### Non-circular derivations of `cong_refl'` and `cong_pair'` (`#154`) -/
+
+/-- Non-circular derivation of `EqTm.cong_refl'` using only `rename_all`, `lam'`, `app_lam'`,
+`cong_app'`, and `cong_Id` (no universe bump). -/
+theorem cong_refl_aux (hΓ : WfCtx E Γ) (hA : E ∣ Γ ⊢[l] A)
+    (ht : E ∣ Γ ⊢[l] t : A) (ht' : E ∣ Γ ⊢[l] t' : A) (htt' : E ∣ Γ ⊢[l] t ≡ t' : A) :
+    E ∣ Γ ⊢[l] .refl l t ≡ .refl l t' : .Id l A t t := by
+  have hΓA := hΓ.snoc hA
+  have hAwk := tp_wk hΓ hA hA
+  have hv0 : E ∣ (A, l) :: Γ ⊢[l] .bvar 0 : A.subst Expr.wk := .bvar hΓA (.zero ..)
+  have hB : E ∣ (A, l) :: Γ ⊢[l] .Id l (A.subst Expr.wk) (.bvar 0) (.bvar 0) := .Id' hAwk hv0 hv0
+  have hb : E ∣ (A, l) :: Γ ⊢[l] .refl l (.bvar 0) :
+      .Id l (A.subst Expr.wk) (.bvar 0) (.bvar 0) := .refl' hAwk hv0
+  have hF : E ∣ Γ ⊢[max l l] .lam l l A (.refl l (.bvar 0)) :
+      .pi l l A (.Id l (A.subst Expr.wk) (.bvar 0) (.bvar 0)) := .lam' hA hb
+  have hId := WfTp.Id' hA ht ht
+  have h1 : E ∣ Γ ⊢[l] .app l l (.Id l (A.subst Expr.wk) (.bvar 0) (.bvar 0))
+      (.lam l l A (.refl l (.bvar 0))) t ≡ .refl l t : .Id l A t t := by
+    exact autosubst% EqTm.app_lam' hA hB hb ht
+  have h2 : E ∣ Γ ⊢[l] .app l l (.Id l (A.subst Expr.wk) (.bvar 0) (.bvar 0))
+      (.lam l l A (.refl l (.bvar 0))) t ≡
+      .app l l (.Id l (A.subst Expr.wk) (.bvar 0) (.bvar 0))
+      (.lam l l A (.refl l (.bvar 0))) t' : .Id l A t t := by
+    exact autosubst% EqTm.cong_app' hA (.refl_tp hB) (.refl_tm hF) htt'
+  have h3 : E ∣ Γ ⊢[l] .app l l (.Id l (A.subst Expr.wk) (.bvar 0) (.bvar 0))
+      (.lam l l A (.refl l (.bvar 0))) t' ≡ .refl l t' : .Id l A t' t' := by
+    exact autosubst% EqTm.app_lam' hA hB hb ht'
+  have h3' := h3.conv_eq (.cong_Id (.refl_tp hA) (.symm_tm' hA htt') (.symm_tm' hA htt'))
+  exact (h1.symm_tm' hId).trans_tm' hId (h2.trans_tm' hId h3')
+
+/-- Second-component congruence for `Expr.pair` at fixed `B`, `t` (no universe bump). -/
+theorem cong_pair_snd (hΓ : WfCtx E Γ) (hA : E ∣ Γ ⊢[l] A)
+    (hB : E ∣ (A, l) :: Γ ⊢[l'] B) (hBt : E ∣ Γ ⊢[l'] B.subst t.toSb)
+    (ht : E ∣ Γ ⊢[l] t : A) (hu : E ∣ Γ ⊢[l'] u : B.subst t.toSb)
+    (hu' : E ∣ Γ ⊢[l'] u' : B.subst t.toSb) (huu' : E ∣ Γ ⊢[l'] u ≡ u' : B.subst t.toSb) :
+    E ∣ Γ ⊢[max l l'] .pair l l' B t u ≡ .pair l l' B t u' : .sigma l l' A B := by
+  have hΓ₁ := hΓ.snoc hBt
+  have hAwk := tp_wk hΓ hBt hA
+  have hBwk : E ∣ (A.subst Expr.wk, l) :: (B.subst t.toSb, l') :: Γ ⊢[l']
+      B.subst (Expr.up Expr.wk) := by
+    have := rename_all.1 hB (hΓ₁.snoc hAwk) (autosubst% WfRen.upr (WfRen.wk Γ (B.subst t.toSb) l'))
+    exact autosubst% this
+  have htwk := tm_wk hΓ hBt ht
+  have hv0 : E ∣ (B.subst t.toSb, l') :: Γ ⊢[l'] .bvar 0 :
+      (B.subst (Expr.up Expr.wk)).subst (t.subst Expr.wk).toSb := by
+    exact autosubst% WfTm.bvar hΓ₁ (.zero ..)
+  have hSig : E ∣ (B.subst t.toSb, l') :: Γ ⊢[max l l']
+      .sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)) := .sigma' hAwk hBwk
+  have hb : E ∣ (B.subst t.toSb, l') :: Γ ⊢[max l l']
+      .pair l l' (B.subst (Expr.up Expr.wk)) (t.subst Expr.wk) (.bvar 0) :
+      .sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)) := .pair' hAwk hBwk htwk hv0
+  have hF : E ∣ Γ ⊢[max l' (max l l')]
+      .lam l' (max l l') (B.subst t.toSb)
+        (.pair l l' (B.subst (Expr.up Expr.wk)) (t.subst Expr.wk) (.bvar 0)) :
+      .pi l' (max l l') (B.subst t.toSb)
+        (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk))) := .lam' hBt hb
+  have hSigΓ := WfTp.sigma' hA hB
+  have h1 := EqTm.app_lam' hBt hSig hb hu
+  have h2 := EqTm.cong_app' hBt (.refl_tp hSig) (.refl_tm hF) huu'
+  have h3 := EqTm.app_lam' hBt hSig hb hu'
+  have h1' : E ∣ Γ ⊢[max l l']
+      .app l' (max l l') (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (.lam l' (max l l') (B.subst t.toSb)
+          (.pair l l' (B.subst (Expr.up Expr.wk)) (t.subst Expr.wk) (.bvar 0))) u ≡
+      .pair l l' B t u : .sigma l l' A B := by
+    convert h1 using 1 <;> (simp only [Expr.subst]; try congr 1) <;> autosubst
+  have h2' : E ∣ Γ ⊢[max l l']
+      .app l' (max l l') (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (.lam l' (max l l') (B.subst t.toSb)
+          (.pair l l' (B.subst (Expr.up Expr.wk)) (t.subst Expr.wk) (.bvar 0))) u ≡
+      .app l' (max l l') (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (.lam l' (max l l') (B.subst t.toSb)
+          (.pair l l' (B.subst (Expr.up Expr.wk)) (t.subst Expr.wk) (.bvar 0))) u' :
+      .sigma l l' A B := by
+    convert h2 using 1; simp only [Expr.subst]; congr 1 <;> autosubst
+  have h3' : E ∣ Γ ⊢[max l l']
+      .app l' (max l l') (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (.lam l' (max l l') (B.subst t.toSb)
+          (.pair l l' (B.subst (Expr.up Expr.wk)) (t.subst Expr.wk) (.bvar 0))) u' ≡
+      .pair l l' B t u' : .sigma l l' A B := by
+    convert h3 using 1 <;> (simp only [Expr.subst]; try congr 1) <;> autosubst
+  exact (h1'.symm_tm' hSigΓ).trans_tm' hSigΓ (h2'.trans_tm' hSigΓ h3')
+
+/-- First-component congruence for `Expr.pair` at fixed `B`, `u` via `idRec` transport
+(no universe bump). -/
+theorem cong_pair_fst (hΓ : WfCtx E Γ) (hA : E ∣ Γ ⊢[l] A)
+    (hB : E ∣ (A, l) :: Γ ⊢[l'] B)
+    (hBt : E ∣ Γ ⊢[l'] B.subst t.toSb) (hBt' : E ∣ Γ ⊢[l'] B.subst t'.toSb)
+    (hBt_eq : E ∣ Γ ⊢[l'] B.subst t.toSb ≡ B.subst t'.toSb)
+    (ht : E ∣ Γ ⊢[l] t : A) (ht' : E ∣ Γ ⊢[l] t' : A) (htt' : E ∣ Γ ⊢[l] t ≡ t' : A)
+    (hu : E ∣ Γ ⊢[l'] u : B.subst t.toSb) :
+    E ∣ Γ ⊢[max l l'] .pair l l' B t u ≡ .pair l l' B t' u : .sigma l l' A B := by
+  let ll' := max l l'
+  have hmax : max l ll' = ll' := by dsimp [ll']; omega
+  let Γ₁ : Ctx χ := (A, l) :: Γ
+  let Id1 : Expr χ := .Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0)
+  let Γ₂ : Ctx χ := (Id1, l) :: Γ₁
+  have hΓ₁ : WfCtx E Γ₁ := hΓ.snoc hA
+  have hId1 : E ∣ Γ₁ ⊢[l] Id1 := Id_bvar hΓ hA ht
+  have hΓ₂ : WfCtx E Γ₂ := hΓ₁.snoc hId1
+  have hwk2 : WfRen Γ₂ (Nat.succ ∘ Nat.succ) Γ := (WfRen.wk Γ₁ Id1 l).comp (WfRen.wk Γ A l)
+  have hA2 : E ∣ Γ₂ ⊢[l] A.rename (Nat.succ ∘ Nat.succ) := rename_all.1 hA hΓ₂ hwk2
+  have ht2 : E ∣ Γ₂ ⊢[l] t.rename (Nat.succ ∘ Nat.succ) : A.rename (Nat.succ ∘ Nat.succ) :=
+    rename_all.2.2.1 ht hΓ₂ hwk2
+  let B2 : Expr χ := B.rename (Expr.upr (Nat.succ ∘ Nat.succ))
+  have hB2 : E ∣ (A.rename (Nat.succ ∘ Nat.succ), l) :: Γ₂ ⊢[l'] B2 :=
+    rename_all.1 hB (hΓ₂.snoc hA2) (WfRen.upr hwk2)
+  have hu2 : E ∣ Γ₂ ⊢[l'] u.rename (Nat.succ ∘ Nat.succ) :
+      (B.subst t.toSb).rename (Nat.succ ∘ Nat.succ) := rename_all.2.2.1 hu hΓ₂ hwk2
+  let Γ₃ : Ctx χ := (A.rename (Nat.succ ∘ Nat.succ), l) :: Γ₂
+  have hΓ₃ : WfCtx E Γ₃ := hΓ₂.snoc hA2
+  let Id2 : Expr χ := .Id l ((A.rename (Nat.succ ∘ Nat.succ)).subst Expr.wk)
+    ((t.rename (Nat.succ ∘ Nat.succ)).subst Expr.wk) (.bvar 0)
+  have hId2 : E ∣ Γ₃ ⊢[l] Id2 := Id_bvar hΓ₂ hA2 ht2
+  let Γ₄ : Ctx χ := (Id2, l) :: Γ₃
+  have hΓ₄ : WfCtx E Γ₄ := hΓ₃.snoc hId2
+  let M : Expr χ := B2.rename Nat.succ
+  have hM : E ∣ Γ₄ ⊢[l'] M := rename_all.1 hB2 hΓ₄ (WfRen.wk Γ₃ Id2 l)
+  have hv1 : E ∣ Γ₂ ⊢[l] .bvar 1 : A.rename (Nat.succ ∘ Nat.succ) := by
+    convert WfTm.bvar hΓ₂ (.succ _ (.zero ..)) using 1; autosubst
+  have hv0 : E ∣ Γ₂ ⊢[l] .bvar 0 :
+      .Id l (A.rename (Nat.succ ∘ Nat.succ)) (t.rename (Nat.succ ∘ Nat.succ)) (.bvar 1) := by
+    convert WfTm.bvar hΓ₂ (.zero ..) using 1
+    dsimp [Id1]; simp only [Expr.subst]; congr 1 <;> autosubst
+  have hIdRec : E ∣ Γ₂ ⊢[l']
+      .idRec l l' (t.rename (Nat.succ ∘ Nat.succ)) M (u.rename (Nat.succ ∘ Nat.succ))
+        (.bvar 1) (.bvar 0) : B2.subst (Expr.bvar 1).toSb := by
+    have hr : E ∣ Γ₂ ⊢[l'] u.rename (Nat.succ ∘ Nat.succ) :
+        M.subst (.snoc (t.rename (Nat.succ ∘ Nat.succ)).toSb
+          (.refl l (t.rename (Nat.succ ∘ Nat.succ)))) := by
+      convert hu2 using 1; dsimp [M, B2]; autosubst
+    have hrec := WfTm.idRec' hA2 ht2 hM hr hv1 hv0
+    convert hrec using 1; dsimp [M, B2]; autosubst
+  let Sig2 : Expr χ := .sigma l l' (A.rename (Nat.succ ∘ Nat.succ)) B2
+  have hSig2 : E ∣ Γ₂ ⊢[ll'] Sig2 := .sigma' hA2 hB2
+  have hBody : E ∣ Γ₂ ⊢[ll']
+      .pair l l' B2 (.bvar 1)
+        (.idRec l l' (t.rename (Nat.succ ∘ Nat.succ)) M (u.rename (Nat.succ ∘ Nat.succ))
+          (.bvar 1) (.bvar 0)) : Sig2 := .pair' hA2 hB2 hv1 hIdRec
+  let σ2 : Expr χ := .lam l ll' Id1
+    (.pair l l' B2 (.bvar 1)
+      (.idRec l l' (t.rename (Nat.succ ∘ Nat.succ)) M (u.rename (Nat.succ ∘ Nat.succ))
+        (.bvar 1) (.bvar 0)))
+  let Pi1 : Expr χ := .pi l ll' Id1 Sig2
+  have hPi1 : E ∣ Γ₁ ⊢[ll'] Pi1 := by
+    simpa [ll', hmax] using WfTp.pi' hId1 hSig2
+  have hF1 : E ∣ Γ₁ ⊢[ll'] σ2 : Pi1 := by
+    simpa [ll', hmax] using WfTm.lam' hId1 hBody
+  have hF : E ∣ Γ ⊢[ll'] .lam l ll' A σ2 : .pi l ll' A Pi1 := by
+    simpa [ll', hmax] using WfTm.lam' hA hF1
+  -- Specialize helper facts at context `Γ`
+  let M0 : Expr χ := B.rename Nat.succ
+  have hM0 : E ∣ Γ₂ ⊢[l'] M0 := rename_all.1 hB hΓ₂ (WfRen.wk Γ₁ Id1 l)
+  let SigΓ : Expr χ := .sigma l l' A B
+  have hSigΓ : E ∣ Γ ⊢[ll'] SigΓ := .sigma' hA hB
+  let Idtt : Expr χ := .Id l A t t
+  let Idtt' : Expr χ := .Id l A t t'
+  have hIdtt : E ∣ Γ ⊢[l] Idtt := .Id' hA ht ht
+  have hIdtt' : E ∣ Γ ⊢[l] Idtt' := .Id' hA ht ht'
+  have hIdEq : E ∣ Γ ⊢[l] Idtt ≡ Idtt' := .cong_Id (.refl_tp hA) (.refl_tm ht) htt'
+  have hRefl : E ∣ Γ ⊢[l] .refl l t : Idtt := .refl' hA ht
+  have hSigΓ_wk : E ∣ (Idtt, l) :: Γ ⊢[ll']
+      .sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)) :=
+    .sigma' (tp_wk hΓ hIdtt hA)
+      (autosubst% rename_all.1 hB ((hΓ.snoc hIdtt).snoc (tp_wk hΓ hIdtt hA))
+        (autosubst% WfRen.upr (WfRen.wk Γ Idtt l)))
+  have hSigΓ_wk' : E ∣ (Idtt', l) :: Γ ⊢[ll']
+      .sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)) :=
+    .sigma' (tp_wk hΓ hIdtt' hA)
+      (autosubst% rename_all.1 hB ((hΓ.snoc hIdtt').snoc (tp_wk hΓ hIdtt' hA))
+        (autosubst% WfRen.upr (WfRen.wk Γ Idtt' l)))
+  let PiΓ : Expr χ := .pi l ll' Idtt (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+  let PiΓ' : Expr χ := .pi l ll' Idtt' (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+  have hPiΓ : E ∣ Γ ⊢[ll'] PiΓ := by simpa [ll', hmax] using WfTp.pi' hIdtt hSigΓ_wk
+  have hPiΓ_eq : E ∣ Γ ⊢[ll'] PiΓ ≡ PiΓ' := by
+    simpa [ll', hmax] using EqTp.cong_pi' hIdtt hIdtt' hIdEq (.refl_tp hSigΓ_wk)
+  -- Step A: `σ2[t] ≡ σ2[t'] : PiΓ`
+  have hFt_eq : E ∣ Γ ⊢[ll'] .app l ll' Pi1 (.lam l ll' A σ2) t ≡
+      .app l ll' Pi1 (.lam l ll' A σ2) t' : PiΓ := by
+    have hF' : E ∣ Γ ⊢[max l ll'] .lam l ll' A σ2 : .pi l ll' A Pi1 := by
+      simpa [hmax] using hF
+    have := EqTm.cong_app' hA (.refl_tp hPi1) (.refl_tm hF') htt'
+    convert this using 1; simp only [Pi1, Id1, Sig2, B2, PiΓ, Idtt, Expr.subst]
+    congr 1 <;> autosubst
+  have hβt : E ∣ Γ ⊢[ll'] .app l ll' Pi1 (.lam l ll' A σ2) t ≡ σ2.subst t.toSb : PiΓ := by
+    have := EqTm.app_lam' hA hPi1 hF1 ht
+    convert this using 1; simp only [Pi1, Id1, Sig2, B2, PiΓ, Idtt, Expr.subst]
+    congr 1 <;> autosubst
+  have hβt' : E ∣ Γ ⊢[ll'] .app l ll' Pi1 (.lam l ll' A σ2) t' ≡ σ2.subst t'.toSb : PiΓ' := by
+    have := EqTm.app_lam' hA hPi1 hF1 ht'
+    convert this using 1; simp only [Pi1, Id1, Sig2, B2, PiΓ', Idtt', Expr.subst]
+    congr 1 <;> autosubst
+  have hσ2_eq : E ∣ Γ ⊢[ll'] σ2.subst t.toSb ≡ σ2.subst t'.toSb : PiΓ :=
+    (hβt.symm_tm' hPiΓ).trans_tm' hPiΓ (hFt_eq.trans_tm' hPiΓ (hβt'.conv_eq hPiΓ_eq.symm_tp))
+  have hσ2_app : E ∣ Γ ⊢[ll']
+      .app l ll' (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (σ2.subst t.toSb) (.refl l t) ≡
+      .app l ll' (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (σ2.subst t'.toSb) (.refl l t) : SigΓ := by
+    have hσ2_eq' : E ∣ Γ ⊢[max l ll'] σ2.subst t.toSb ≡ σ2.subst t'.toSb : PiΓ := by
+      simpa [hmax] using hσ2_eq
+    have := EqTm.cong_app' hIdtt (.refl_tp hSigΓ_wk) hσ2_eq' (.refl_tm hRefl)
+    convert this using 1; simp only [SigΓ, Expr.subst]; congr 1 <;> autosubst
+  -- Step B: reduce both applications to `.pair`
+  have hIdRec_body (x : Expr χ) (hx : E ∣ Γ ⊢[l] x : A)
+      (hp : E ∣ Γ ⊢[l] .refl l t : .Id l A t x) :
+      E ∣ Γ ⊢[l'] .idRec l l' t M0 u x (.refl l t) : B.subst x.toSb := by
+    have hr : E ∣ Γ ⊢[l'] u : M0.subst (.snoc t.toSb (.refl l t)) := by
+      convert hu using 1; dsimp [M0]; autosubst
+    have hrec := WfTm.idRec' hA ht hM0 hr hx hp
+    convert hrec using 1; dsimp [M0]; autosubst
+  have hlam_body (x : Expr χ) (hx : E ∣ Γ ⊢[l] x : A) (hIdx : E ∣ Γ ⊢[l] .Id l A t x) :
+      E ∣ (.Id l A t x, l) :: Γ ⊢[ll']
+        .pair l l' (B.subst (Expr.up Expr.wk)) (x.subst Expr.wk)
+          (.idRec l l' (t.subst Expr.wk) (M.subst (Expr.up (Expr.up (Expr.up x.toSb))))
+            (u.subst Expr.wk) (x.subst Expr.wk) (.bvar 0)) :
+        .sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)) := by
+    have hΓx := hΓ.snoc hIdx
+    have hAx := tp_wk hΓ hIdx hA
+    have htx := tm_wk hΓ hIdx ht
+    have hxx := tm_wk hΓ hIdx hx
+    have hBx : E ∣ (A.subst Expr.wk, l) :: (.Id l A t x, l) :: Γ ⊢[l']
+        B.subst (Expr.up Expr.wk) := by
+      have := rename_all.1 hB (hΓx.snoc hAx) (autosubst% WfRen.upr (WfRen.wk Γ (.Id l A t x) l))
+      exact autosubst% this
+    have hux := tm_wk hΓ hIdx hu
+    have hv0x : E ∣ (.Id l A t x, l) :: Γ ⊢[l] .bvar 0 :
+        .Id l (A.subst Expr.wk) (t.subst Expr.wk) (x.subst Expr.wk) := by
+      convert WfTm.bvar hΓx (.zero ..) using 1; simp only [Expr.subst]
+    have hΓxA := hΓx.snoc hAx
+    have hIdx2 := Id_bvar hΓx hAx htx
+    have hMx : E ∣ (.Id l ((A.subst Expr.wk).subst Expr.wk) ((t.subst Expr.wk).subst Expr.wk)
+          (.bvar 0), l) :: (A.subst Expr.wk, l) :: (.Id l A t x, l) :: Γ ⊢[l']
+        M.subst (Expr.up (Expr.up (Expr.up x.toSb))) := by
+      have := rename_all.1 hBx (hΓxA.snoc hIdx2)
+        (WfRen.wk ((A.subst Expr.wk, l) :: (.Id l A t x, l) :: Γ) _ l)
+      convert this using 1; dsimp [M, B2]; autosubst
+    have hrx : E ∣ (.Id l A t x, l) :: Γ ⊢[l'] u.subst Expr.wk :
+        (M.subst (Expr.up (Expr.up (Expr.up x.toSb)))).subst
+          (.snoc (t.subst Expr.wk).toSb (.refl l (t.subst Expr.wk))) := by
+      convert hux using 1; dsimp [M, B2]; autosubst
+    have hrec := WfTm.idRec' hAx htx hMx hrx hxx hv0x
+    have hrecx : E ∣ (.Id l A t x, l) :: Γ ⊢[l']
+        .idRec l l' (t.subst Expr.wk) (M.subst (Expr.up (Expr.up (Expr.up x.toSb))))
+          (u.subst Expr.wk) (x.subst Expr.wk) (.bvar 0) :
+        (B.subst (Expr.up Expr.wk)).subst (x.subst Expr.wk).toSb := by
+      convert hrec using 1; dsimp [M, B2]; autosubst
+    exact .pair' hAx hBx hxx hrecx
+  have hβ_lhs : E ∣ Γ ⊢[ll']
+      .app l ll' (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (σ2.subst t.toSb) (.refl l t) ≡
+      .pair l l' B t (.idRec l l' t M0 u t (.refl l t)) : SigΓ := by
+    have := EqTm.app_lam' hIdtt hSigΓ_wk (hlam_body t ht hIdtt) hRefl
+    convert this using 1 <;>
+      (simp only [σ2, Id1, Idtt, B2, M, M0, SigΓ, Expr.subst]; try congr 1) <;> autosubst
+  have hβ_rhs : E ∣ Γ ⊢[ll']
+      .app l ll' (.sigma l l' (A.subst Expr.wk) (B.subst (Expr.up Expr.wk)))
+        (σ2.subst t'.toSb) (.refl l t) ≡
+      .pair l l' B t' (.idRec l l' t M0 u t' (.refl l t)) : SigΓ := by
+    have := EqTm.app_lam' hIdtt' hSigΓ_wk' (hlam_body t' ht' hIdtt') (hRefl.conv hIdEq)
+    convert this using 1 <;>
+      (simp only [σ2, Id1, Idtt', B2, M, M0, SigΓ, Expr.subst]; try congr 1) <;> autosubst
+  -- Step C: simplify both `idRec` terms to `u`
+  have hidRec_t : E ∣ Γ ⊢[l'] .idRec l l' t M0 u t (.refl l t) ≡ u : B.subst t.toSb := by
+    have hr : E ∣ Γ ⊢[l'] u : M0.subst (.snoc t.toSb (.refl l t)) := by
+      convert hu using 1; dsimp [M0]; autosubst
+    have := EqTm.idRec_refl' hA ht hM0 hr
+    convert this using 1; dsimp [M0]; autosubst
+  have hidRec_t' : E ∣ Γ ⊢[l'] .idRec l l' t M0 u t' (.refl l t) ≡ u : B.subst t'.toSb := by
+    have hru : E ∣ Γ ⊢[l'] u ≡ u : M0.subst (.snoc t.toSb (.refl l t)) := by
+      convert EqTm.refl_tm hu using 1; dsimp [M0]; autosubst
+    have hstep : E ∣ Γ ⊢[l']
+        .idRec l l' t M0 u t' (.refl l t) ≡ .idRec l l' t M0 u t (.refl l t) :
+        B.subst t'.toSb := by
+      have := EqTm.cong_idRec' hA ht (.refl_tm ht) (.refl_tp hM0)
+        hru (htt'.symm_tm' hA) (.refl_tm (hRefl.conv hIdEq))
+      convert this using 1; dsimp [M0]; autosubst
+    exact hstep.trans_tm' hBt' (hidRec_t.conv_eq hBt_eq)
+  have hpair_lhs := cong_pair_snd hΓ hA hB hBt ht (hIdRec_body t ht hRefl) hu hidRec_t
+  have hpair_rhs := cong_pair_snd hΓ hA hB hBt' ht'
+    (hIdRec_body t' ht' (hRefl.conv hIdEq)) (hu.conv hBt_eq) hidRec_t'
+  exact (hpair_lhs.symm_tm' hSigΓ).trans_tm' hSigΓ
+    ((hβ_lhs.symm_tm' hSigΓ).trans_tm' hSigΓ
+      (hσ2_app.trans_tm' hSigΓ (hβ_rhs.trans_tm' hSigΓ hpair_rhs)))
+
+/-- Codomain-annotation congruence for `Expr.pair` at fixed `t`, `u` via `pair_fst_snd'`. -/
+theorem cong_pair_cod (hΓ : WfCtx E Γ) (hA : E ∣ Γ ⊢[l] A)
+    (hB : E ∣ (A, l) :: Γ ⊢[l'] B) (hB' : E ∣ (A, l) :: Γ ⊢[l'] B')
+    (hBB' : E ∣ (A, l) :: Γ ⊢[l'] B ≡ B')
+    (ht : E ∣ Γ ⊢[l] t : A) (hu : E ∣ Γ ⊢[l'] u : B.subst t.toSb)
+    (hB't : E ∣ Γ ⊢[l'] B'.subst t.toSb)
+    (hBB't : E ∣ Γ ⊢[l'] B.subst t.toSb ≡ B'.subst t.toSb)
+    (hB'fst : E ∣ Γ ⊢[l'] B'.subst (Expr.fst l l' A B' (.pair l l' B t u)).toSb)
+    (hB'fst_eq : E ∣ Γ ⊢[l']
+      B'.subst (Expr.fst l l' A B' (.pair l l' B t u)).toSb ≡ B'.subst t.toSb) :
+    E ∣ Γ ⊢[max l l'] .pair l l' B t u ≡ .pair l l' B' t u : .sigma l l' A B := by
+  let p : Expr χ := .pair l l' B t u
+  have hp : E ∣ Γ ⊢[max l l'] p : .sigma l l' A B := .pair' hA hB ht hu
+  have hSig := WfTp.sigma' hA hB
+  have hSig' := WfTp.sigma' hA hB'
+  have hSigEq : E ∣ Γ ⊢[max l l'] .sigma l l' A B ≡ .sigma l l' A B' :=
+    .cong_sigma' hA hA (.refl_tp hA) hBB'
+  have hp' : E ∣ Γ ⊢[max l l'] p : .sigma l l' A B' := hp.conv hSigEq
+  have hη : E ∣ Γ ⊢[max l l'] p ≡ .pair l l' B' (.fst l l' A B' p) (.snd l l' A B' p) :
+      .sigma l l' A B' := .pair_fst_snd' hA hB' hp'
+  have hfst : E ∣ Γ ⊢[l] .fst l l' A B' p : A := .fst' hA hB' hp'
+  have hsnd : E ∣ Γ ⊢[l'] .snd l l' A B' p : B'.subst (Expr.fst l l' A B' p).toSb :=
+    .snd' hA hB' hp'
+  have hfst_eq : E ∣ Γ ⊢[l] .fst l l' A B' p ≡ t : A :=
+    (EqTm.cong_fst' hA (.refl_tp hA) hBB'.symm_tp (.refl_tm hp')).trans_tm' hA
+      (.fst_pair' hA hB ht hu)
+  have hu_B't : E ∣ Γ ⊢[l'] u : B'.subst t.toSb := hu.conv hBB't
+  have hu_fst : E ∣ Γ ⊢[l'] u : B'.subst (Expr.fst l l' A B' p).toSb :=
+    hu_B't.conv hB'fst_eq.symm_tp
+  have hsnd_eq : E ∣ Γ ⊢[l'] .snd l l' A B' p ≡ u : B'.subst (Expr.fst l l' A B' p).toSb :=
+    (EqTm.cong_snd' hA (.refl_tp hA) hBB'.symm_tp (.refl_tm hp')).trans_tm' hB'fst
+      ((EqTm.snd_pair' hA hB ht hu).conv_eq (hBB't.trans_tp hB'fst_eq.symm_tp))
+  have h1 := cong_pair_snd hΓ hA hB' hB'fst hfst hsnd hu_fst hsnd_eq
+  have h2 := cong_pair_fst hΓ hA hB' hB'fst hB't hB'fst_eq hfst ht hfst_eq hu_fst
+  exact (hη.trans_tm' hSig' (h1.trans_tm' hSig' h2)).conv_eq hSigEq.symm_tp
+
+/-- Full non-circular derivation of `EqTm.cong_pair'` parameterized by the substitution facts
+on `B` and `B'` (supplied by `ihB` in `subst_all` or by `WfTp.subst`/`subst_eq` in
+`EqTm.cong_pair'`). -/
+theorem cong_pair_aux (hΓ : WfCtx E Γ) (hA : E ∣ Γ ⊢[l] A)
+    (hB : E ∣ (A, l) :: Γ ⊢[l'] B) (hB' : E ∣ (A, l) :: Γ ⊢[l'] B')
+    (hBB' : E ∣ (A, l) :: Γ ⊢[l'] B ≡ B')
+    (ht : E ∣ Γ ⊢[l] t : A) (ht' : E ∣ Γ ⊢[l] t' : A) (htt' : E ∣ Γ ⊢[l] t ≡ t' : A)
+    (hu : E ∣ Γ ⊢[l'] u : B.subst t.toSb) (hu' : E ∣ Γ ⊢[l'] u' : B.subst t.toSb)
+    (huu' : E ∣ Γ ⊢[l'] u ≡ u' : B.subst t.toSb)
+    (hBt : E ∣ Γ ⊢[l'] B.subst t.toSb) (hBt' : E ∣ Γ ⊢[l'] B.subst t'.toSb)
+    (hBt_eq : E ∣ Γ ⊢[l'] B.subst t.toSb ≡ B.subst t'.toSb)
+    (hB't' : E ∣ Γ ⊢[l'] B'.subst t'.toSb)
+    (hBB't' : E ∣ Γ ⊢[l'] B.subst t'.toSb ≡ B'.subst t'.toSb)
+    (hB'fst : E ∣ Γ ⊢[l'] B'.subst (Expr.fst l l' A B' (.pair l l' B t' u')).toSb)
+    (hB'fst_eq : E ∣ Γ ⊢[l']
+      B'.subst (Expr.fst l l' A B' (.pair l l' B t' u')).toSb ≡ B'.subst t'.toSb) :
+    E ∣ Γ ⊢[max l l'] .pair l l' B t u ≡ .pair l l' B' t' u' : .sigma l l' A B := by
+  have hSig := WfTp.sigma' hA hB
+  have h1 := cong_pair_snd hΓ hA hB hBt ht hu hu' huu'
+  have h2 := cong_pair_fst hΓ hA hB hBt hBt' hBt_eq ht ht' htt' hu'
+  have h3 := cong_pair_cod hΓ hA hB hB' hBB' ht' (hu'.conv hBt_eq) hB't' hBB't' hB'fst hB'fst_eq
+  exact h1.trans_tm' hSig (h2.trans_tm' hSig h3)
+
+/-- Helper shared by `case pair'` and `case pair_fst_snd'` in `subst_all`. -/
+private theorem cong_pair_of_ihB {u' : Expr χ} (σσ' : EqSb E Δ σ σ' Γ)
+    (hA : E ∣ Γ ⊢[l] A)
+    (hAσ : E ∣ Δ ⊢[l] A.subst σ) (hAσ' : E ∣ Δ ⊢[l] A.subst σ')
+    (hAeq : E ∣ Δ ⊢[l] A.subst σ ≡ A.subst σ')
+    (ihB :
+      (∀ {Δ' τ}, WfSb E Δ' τ ((A, l) :: Γ) → E ∣ Δ' ⊢[l'] B.subst τ) ∧
+      (∀ {Δ' τ τ'}, EqSb E Δ' τ τ' ((A, l) :: Γ) →
+        E ∣ Δ' ⊢[l'] B.subst τ ≡ B.subst τ'))
+    (htσ : E ∣ Δ ⊢[l] t : A.subst σ) (htσ' : E ∣ Δ ⊢[l] t' : A.subst σ')
+    (hteq : E ∣ Δ ⊢[l] t ≡ t' : A.subst σ)
+    (huσ : E ∣ Δ ⊢[l'] u : (B.subst (Expr.up σ)).subst t.toSb)
+    (huσ'_raw : E ∣ Δ ⊢[l'] u' : (B.subst (Expr.up σ')).subst t'.toSb)
+    (hueq : E ∣ Δ ⊢[l'] u ≡ u' : (B.subst (Expr.up σ)).subst t.toSb) :
+    E ∣ Δ ⊢[max l l']
+      .pair l l' (B.subst (Expr.up σ)) t u ≡ .pair l l' (B.subst (Expr.up σ')) t' u' :
+      .sigma l l' (A.subst σ) (B.subst (Expr.up σ)) := by
+  have σwf := σσ'.wf_left
+  have σ'wf := σσ'.wf_right
+  have hBσ := ihB.1 (wfSb_up σwf hA hAσ)
+  have hBσ' := ihB.1 (eqSb_up σσ' hA hAσ hAσ' hAeq).wf_right
+  have hBeq := ihB.2 (eqSb_up σσ' hA hAσ hAσ' hAeq)
+  have htσ'_c : E ∣ Δ ⊢[l] t' : A.subst σ := htσ'.conv hAeq.symm_tp
+  have hBt : E ∣ Δ ⊢[l'] (B.subst (Expr.up σ)).subst t.toSb :=
+    autosubst% ihB.1 (wfSb_snoc σwf hA hAσ htσ)
+  have hBt' : E ∣ Δ ⊢[l'] (B.subst (Expr.up σ)).subst t'.toSb :=
+    autosubst% ihB.1 (wfSb_snoc σwf hA hAσ htσ'_c)
+  have hBt_eq : E ∣ Δ ⊢[l'] (B.subst (Expr.up σ)).subst t.toSb ≡
+      (B.subst (Expr.up σ)).subst t'.toSb :=
+    autosubst% ihB.2 (eqSb_snoc (EqSb.refl σwf) hA hAσ hAσ (.refl_tp hAσ) htσ htσ'_c hteq)
+  have hB't' : E ∣ Δ ⊢[l'] (B.subst (Expr.up σ')).subst t'.toSb :=
+    autosubst% ihB.1 (wfSb_snoc σ'wf hA hAσ' htσ')
+  have hBB't' : E ∣ Δ ⊢[l'] (B.subst (Expr.up σ)).subst t'.toSb ≡
+      (B.subst (Expr.up σ')).subst t'.toSb :=
+    autosubst% ihB.2 (eqSb_snoc σσ' hA hAσ hAσ' hAeq htσ'_c htσ' (.refl_tm htσ'_c))
+  have huσ' : E ∣ Δ ⊢[l'] u' : (B.subst (Expr.up σ)).subst t.toSb :=
+    huσ'_raw.conv (hBt_eq.trans_tp hBB't').symm_tp
+  have hpσ' : E ∣ Δ ⊢[max l l']
+      .pair l l' (B.subst (Expr.up σ)) t' u' :
+      .sigma l l' (A.subst σ) (B.subst (Expr.up σ)) :=
+    .pair' hAσ hBσ htσ'_c (huσ'.conv hBt_eq)
+  have hSigEq : E ∣ Δ ⊢[max l l']
+      .sigma l l' (A.subst σ) (B.subst (Expr.up σ)) ≡
+      .sigma l l' (A.subst σ) (B.subst (Expr.up σ')) :=
+    .cong_sigma' hAσ hAσ (.refl_tp hAσ) hBeq
+  have hfst : E ∣ Δ ⊢[l]
+      .fst l l' (A.subst σ) (B.subst (Expr.up σ'))
+        (.pair l l' (B.subst (Expr.up σ)) t' u') : A.subst σ :=
+    .fst' hAσ hBσ' (hpσ'.conv hSigEq)
+  have hfst_eq : E ∣ Δ ⊢[l]
+      .fst l l' (A.subst σ) (B.subst (Expr.up σ'))
+        (.pair l l' (B.subst (Expr.up σ)) t' u') ≡ t' : A.subst σ :=
+    (EqTm.cong_fst' hAσ (.refl_tp hAσ) hBeq.symm_tp (.refl_tm (hpσ'.conv hSigEq))).trans_tm' hAσ
+      (.fst_pair' hAσ hBσ htσ'_c (huσ'.conv hBt_eq))
+  have hB'fst : E ∣ Δ ⊢[l'] (B.subst (Expr.up σ')).subst
+      (Expr.fst l l' (A.subst σ) (B.subst (Expr.up σ'))
+        (.pair l l' (B.subst (Expr.up σ)) t' u')).toSb :=
+    autosubst% ihB.1 (wfSb_snoc σ'wf hA hAσ' (hfst.conv hAeq))
+  have hB'fst_eq : E ∣ Δ ⊢[l'] (B.subst (Expr.up σ')).subst
+      (Expr.fst l l' (A.subst σ) (B.subst (Expr.up σ'))
+        (.pair l l' (B.subst (Expr.up σ)) t' u')).toSb ≡
+      (B.subst (Expr.up σ')).subst t'.toSb :=
+    autosubst% ihB.2 (eqSb_snoc (EqSb.refl σ'wf) hA hAσ' hAσ' (.refl_tp hAσ')
+      (hfst.conv hAeq) htσ' (hfst_eq.conv_eq hAeq))
+  exact cong_pair_aux σwf.wf_dom hAσ hBσ hBσ' hBeq htσ htσ'_c hteq huσ huσ' hueq
+    hBt hBt' hBt_eq hB't' hBB't' hB'fst hB'fst_eq
+
 attribute [local grind ←] WfCtx.snoc eqSb_up wfSb_up in
 attribute [local grind →] EqSb.wf_left EqSb.wf_right in
 attribute [local grind .] -- TODO: fwd or bwd for properties of equality?
@@ -400,10 +811,21 @@ theorem subst_all :
     · grind [WfTm.app']
     · introv σ
       apply EqTm.cong_app' (ihA.1 σ.wf_left) <;> grind
-  case pair' => grind [WfTm.pair', EqTm.cong_pair']
+  case pair' hA _ _ _ ihA ihB iht ihu =>
+    constructor
+    · grind [WfTm.pair']
+    · introv σσ'
+      exact cong_pair_of_ihB σσ' hA (ihA.1 σσ'.wf_left) (ihA.1 σσ'.wf_right) (ihA.2 σσ') ihB
+        (iht.1 σσ'.wf_left) (iht.1 σσ'.wf_right) (iht.2 σσ')
+        (ihu.1 σσ'.wf_left) (ihu.1 σσ'.wf_right) (ihu.2 σσ')
   case fst' => grind [WfTm.fst', EqTm.cong_fst']
   case snd' => grind [WfTm.snd', EqTm.cong_snd']
-  case refl' => grind [WfTm.refl', EqTm.cong_refl']
+  case refl' ihA iht =>
+    constructor
+    · grind [WfTm.refl']
+    · introv σσ'
+      exact cong_refl_aux σσ'.wf_dom (ihA.1 σσ'.wf_left)
+        (iht.1 σσ'.wf_left) ((iht.1 σσ'.wf_right).conv (ihA.2 σσ').symm_tp) (iht.2 σσ')
   case idRec' A t _ _ _ _ ihA iht ihC _ _ _ =>
     constructor
     · introv σ
@@ -507,9 +929,20 @@ theorem subst_all :
       (ihf.1 <| σσ'.wf_right)
     convert this.conv_eq _ using 3 <;> autosubst
     grind [EqTp.cong_pi', EqSb.symm, Expr.up_eq_snoc]
-  case pair_fst_snd' =>
-    apply EqTm.trans_tm' _ (EqTm.pair_fst_snd' ..) <;>
-      grind [WfTp.sigma', EqTm.cong_pair', EqTm.cong_fst', EqTm.cong_snd']
+  case pair_fst_snd' hA _ _ ihA ihB ihp _ _ _ σσ' =>
+    have Aσ := ihA.1 σσ'.wf_left
+    have Aσ' := ihA.1 σσ'.wf_right
+    have Aeq := ihA.2 σσ'
+    have Bσ := ihB.1 (wfSb_up σσ'.wf_left hA Aσ)
+    have Bσ' := ihB.1 (wfSb_up σσ'.wf_right hA Aσ')
+    have Beq := ihB.2 (eqSb_up σσ' hA Aσ Aσ' Aeq)
+    have pσ := ihp.1 σσ'.wf_left
+    have pσ' := ihp.1 σσ'.wf_right
+    have peq := ihp.2 σσ'
+    exact (EqTm.pair_fst_snd' Aσ Bσ pσ).trans_tm' (.sigma' Aσ Bσ)
+      (cong_pair_of_ihB σσ' hA Aσ Aσ' Aeq ihB
+        (.fst' Aσ Bσ pσ) (.fst' Aσ' Bσ' pσ') (.cong_fst' Aσ Aeq Beq peq)
+        (.snd' Aσ Bσ pσ) (.snd' Aσ' Bσ' pσ') (.cong_snd' Aσ Aeq Beq peq))
   case symm_tm' => grind [EqTm.conv_eq, EqSb.symm]
   grind_cases
 

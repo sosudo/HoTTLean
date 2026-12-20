@@ -1285,10 +1285,8 @@ theorem ofType_ofTerm_sound :
 
   case cong_lam' => exact fun _ _ _ _ _ _ => .lam
   case cong_app' => exact fun _ _ _ _ _ => .app
-  case cong_pair' => exact fun _ _ _ _ _ => .pair
   case cong_fst' => exact fun _ _ _ _ _ h1 h2 h3 => (h3.fst_snd h1 h2).1
   case cong_snd' => exact fun _ _ _ _ _ h1 h2 h3 => (h3.fst_snd h1 h2).2
-  case cong_refl' => exact fun _ _ _ => .refl_tm
   case cong_idRec' => exact fun _ _ _ _ _ _ _ _ _ => .idRec
   case cong_code => exact fun h _ => .code slen h
   case app_lam' => exact fun _ _ _ _ _ _ => .app_lam

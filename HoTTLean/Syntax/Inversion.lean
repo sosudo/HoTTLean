@@ -105,11 +105,6 @@ theorem inv_all :
           iha.2.2.2)
         ?_⟩
     all_goals grind [EqTp.cong_pi', EqTp.refl_tp, tp_inst, eqtp_inst, EqTp.symm_tp, WfTm.app']
-  case cong_pair' ihB iht ihu =>
-    refine ⟨?_, ?_, ?_,
-      WfTm.conv (WfTm.pair' iht.2.1 ihB.2.2 ?_ (WfTm.conv ihu.2.2.2 ?_)) ?_⟩
-    all_goals grind [WfTp.sigma', EqTp.cong_sigma', WfTm.pair', EqTp.refl_tp, EqTp.symm_tp,
-      eqtp_inst]
   case cong_fst' ihA ihB ihp =>
     refine ⟨?_, ?_, ?_, WfTm.conv (WfTm.fst' ihA.2.2 ?_ (WfTm.conv ihp.2.2.2 ?_)) ?_⟩
     all_goals grind [WfTm.fst', EqTp.cong_sigma', EqTp.symm_tp]
@@ -121,12 +116,6 @@ theorem inv_all :
           ?_ ?_ ?_)⟩
     all_goals grind [tp_inst, WfTm.fst', WfTm.snd', EqTp.cong_sigma', WfTm.conv,
       EqTm.symm_tm', EqTm.cong_fst', EqTp.symm_tp]
-  case cong_refl' eq iheq =>
-    refine ⟨?_, ?_, ?_, ?c⟩
-    case c =>
-      apply (WfTm.refl' iheq.2.1 iheq.2.2.2).conv
-      grind [EqTp.cong_Id, EqTm.symm_tm', EqTp.refl_tp]
-    all_goals grind [WfTp.Id', WfTm.refl']
   case cong_idRec' A t teq Ceq _ ueq heq _ _ iht ihC ihr _ ihh =>
     refine ⟨?_, ?C, ?_, ?c⟩
     case C =>
@@ -157,7 +146,7 @@ theorem inv_all :
           autosubst
           apply (WfTm.refl' A iht.2.2.2).conv
           grind [EqTp.cong_Id, EqTm.symm_tm', EqTm.refl_tm, EqTp.refl_tp]
-        all_goals (try autosubst); grind [Id_bvar, WfTm.refl', EqTm.cong_refl']
+        all_goals (try autosubst); grind [Id_bvar, WfTm.refl', cong_refl_aux]
       . grind
       . grind [EqTp.cong_Id, WfTm.conv, EqTp.refl_tp]
     all_goals grind [WfTm.idRec']
@@ -286,4 +275,49 @@ theorem toSb : E ∣ Γ ⊢[l] t ≡ t' : A → EqSb E Γ t.toSb t'.toSb ((A, l)
   fun tt' => snoc (EqSb.refl <| WfSb.id tt'.wf_ctx) tt'.wf_tp (autosubst% tt')
 
 end EqSb
+
+/-! ## Derived congruence rules (`#154`) -/
+
+/-- Derived from `lam'`, `app_lam'`, `cong_app'`, and `cong_Id` (removed as a primitive
+constructor of `EqTm` in `#154`). -/
+theorem EqTm.cong_refl' {Γ A t t' l} :
+    E ∣ Γ ⊢[l] A → E ∣ Γ ⊢[l] t ≡ t' : A → E ∣ Γ ⊢[l] .refl l t ≡ .refl l t' : .Id l A t t :=
+  fun hA htt' => SubstProof.cong_refl_aux hA.wf_ctx hA htt'.wf_left htt'.wf_right htt'
+
+/-- Derived from `lam'`, `app_lam'`, `cong_app'`, `idRec'`, `idRec_refl'`, `cong_idRec'`, and
+`pair_fst_snd'` with zero universe bump (removed as a primitive constructor of `EqTm` in `#154`). -/
+theorem EqTm.cong_pair' {Γ A B B' t t' u u' l l'} :
+    E ∣ Γ ⊢[l] A → E ∣ (A, l) :: Γ ⊢[l'] B ≡ B' → E ∣ Γ ⊢[l] t ≡ t' : A →
+    E ∣ Γ ⊢[l'] u ≡ u' : B.subst t.toSb →
+    E ∣ Γ ⊢[max l l'] .pair l l' B t u ≡ .pair l l' B' t' u' : .sigma l l' A B := by
+  intro hA hBB' htt' huu'
+  have hΓ := hA.wf_ctx
+  have hB := hBB'.wf_left
+  have hB' := hBB'.wf_right
+  have ht := htt'.wf_left
+  have ht' := htt'.wf_right
+  have hu := huu'.wf_left
+  have hu' := huu'.wf_right
+  have hBt : E ∣ Γ ⊢[l'] B.subst t.toSb := hB.subst (WfSb.toSb ht)
+  have hBt' : E ∣ Γ ⊢[l'] B.subst t'.toSb := hB.subst (WfSb.toSb ht')
+  have hBt_eq : E ∣ Γ ⊢[l'] B.subst t.toSb ≡ B.subst t'.toSb := hB.subst_eq (EqSb.toSb htt')
+  have hB't' : E ∣ Γ ⊢[l'] B'.subst t'.toSb := hB'.subst (WfSb.toSb ht')
+  have hBB't' : E ∣ Γ ⊢[l'] B.subst t'.toSb ≡ B'.subst t'.toSb := hBB'.subst (WfSb.toSb ht')
+  have hp' : E ∣ Γ ⊢[max l l'] .pair l l' B t' u' : .sigma l l' A B :=
+    .pair' hA hB ht' (hu'.conv hBt_eq)
+  have hSigEq : E ∣ Γ ⊢[max l l'] .sigma l l' A B ≡ .sigma l l' A B' :=
+    .cong_sigma' hA hA (.refl_tp hA) hBB'
+  have hfst : E ∣ Γ ⊢[l] .fst l l' A B' (.pair l l' B t' u') : A :=
+    .fst' hA hB' (hp'.conv hSigEq)
+  have hfst_eq : E ∣ Γ ⊢[l] .fst l l' A B' (.pair l l' B t' u') ≡ t' : A :=
+    (EqTm.cong_fst' hA (.refl_tp hA) hBB'.symm_tp (.refl_tm (hp'.conv hSigEq))).trans_tm' hA
+      (.fst_pair' hA hB ht' (hu'.conv hBt_eq))
+  have hB'fst : E ∣ Γ ⊢[l'] B'.subst (Expr.fst l l' A B' (.pair l l' B t' u')).toSb :=
+    hB'.subst (WfSb.toSb hfst)
+  have hB'fst_eq : E ∣ Γ ⊢[l']
+      B'.subst (Expr.fst l l' A B' (.pair l l' B t' u')).toSb ≡ B'.subst t'.toSb :=
+    hB'.subst_eq (EqSb.toSb hfst_eq)
+  exact SubstProof.cong_pair_aux hΓ hA hB hB' hBB' ht ht' htt' hu hu' huu'
+    hBt hBt' hBt_eq hB't' hBB't' hB'fst hB'fst_eq
+
 end SynthLean

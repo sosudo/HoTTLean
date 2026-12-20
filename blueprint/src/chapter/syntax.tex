@@ -4,12 +4,30 @@
 
 
 % - N universes ${U_i}$and lifts $L : U{i} → U{i+1}$
-% - Pi types and Sigma types across all N+1 natural models
-% - Identity types in every natural model,
+% - Pi types and Sigma types across all N+1 pi-clans
+% - Identity types in every pi-clan,
 %   such that the smallest universe's Identity type satisfies UIP
 % - The smallest universe satisfies univalence
 
 For HoTT, most of the rules are standard. Here, we will go over them.
+
+\paragraph{Redundancy audit of the Lean typing rules (\texttt{\#154}).}
+In \texttt{HoTTLean/Syntax/Typing.lean}, the congruence rules
+\texttt{SynthLean.EqTm.cong\_refl'} and \texttt{SynthLean.EqTm.cong\_pair'} are removed as
+primitive constructors and derived instead as theorems in \texttt{HoTTLean/Syntax/Inversion.lean}
+(using non-circular helpers in \texttt{HoTTLean/Syntax/Substitution.lean}):
+\texttt{cong\_refl'} follows from \texttt{lam'}, \texttt{app\_lam'}, \texttt{cong\_app'}, and
+\texttt{cong\_Id}; \texttt{cong\_pair'} follows from \texttt{lam'}, \texttt{app\_lam'},
+\texttt{cong\_app'}, \texttt{idRec'}, \texttt{idRec\_refl'}, \texttt{cong\_idRec'}, and
+\texttt{pair\_fst\_snd'} --- all with zero universe-level bump.
+By contrast, \texttt{cong\_lam'} is retained because body congruence is independent (a
+\texttt{Bool}-tagged $\Pi$ model separates $\lambda x.\,x$ from
+$\lambda x.\,\mathrm{code}(\mathrm{el}\,x)$),
+while its domain-congruence premises follow from body congruence together with $\eta$, $\beta$,
+and binder conversion.
+Additionally, the redundant third premise of \texttt{EqCtx.snoc'} in
+\texttt{HoTTLean/Syntax/EqCtx.lean} is dropped by proving both directions of
+\texttt{EqCtx.wf\_sb} simultaneously.
 
 \textbf{The Context Rules}
 \[

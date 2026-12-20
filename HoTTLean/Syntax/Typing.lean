@@ -118,7 +118,7 @@ inductive EqTp : Ctx χ → Nat → Expr χ → Expr χ → Prop
   | cong_sigma' {Γ A A' B B' l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] A' →
-    Γ ⊢[l] A ≡ A'→
+    Γ ⊢[l] A ≡ A' →
     (A,l) :: Γ ⊢[l'] B ≡ B' →
     Γ ⊢[max l l'] .sigma l l' A B ≡ .sigma l l' A' B'
 
@@ -244,13 +244,6 @@ inductive EqTm : Ctx χ → Nat → Expr χ → Expr χ → Expr χ → Prop
     Γ ⊢[l] a ≡ a' : A →
     Γ ⊢[l'] .app l l' B f a ≡ .app l l' B' f' a' : B.subst a.toSb
 
-  | cong_pair' {Γ A B B' t t' u u' l l'} :
-    Γ ⊢[l] A →
-    (A,l) :: Γ ⊢[l'] B ≡ B' →
-    Γ ⊢[l] t ≡ t' : A →
-    Γ ⊢[l'] u ≡ u' : B.subst t.toSb →
-    Γ ⊢[max l l'] .pair l l' B t u ≡ .pair l l' B' t' u' : .sigma l l' A B
-
   | cong_fst' {Γ A A' B B' p p' l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] A ≡ A' →
@@ -264,11 +257,6 @@ inductive EqTm : Ctx χ → Nat → Expr χ → Expr χ → Expr χ → Prop
     (A,l) :: Γ ⊢[l'] B ≡ B' →
     Γ ⊢[max l l'] p ≡ p' : .sigma l l' A B →
     Γ ⊢[l'] .snd l l' A B p ≡ .snd l l' A' B' p' : B.subst (Expr.fst l l' A B p).toSb
-
-  | cong_refl' {Γ A t t' l} :
-    Γ ⊢[l] A →
-    Γ ⊢[l] t ≡ t' : A →
-    Γ ⊢[l] .refl l t ≡ .refl l t' : .Id l A t t
 
   | cong_idRec' {Γ A M M' t t' r r' u u' h h' l l'} :
     Γ ⊢[l] A →
@@ -355,6 +343,22 @@ inductive EqTm : Ctx χ → Nat → Expr χ → Expr χ → Expr χ → Prop
     Γ ⊢[l] t' ≡ t'' : A →
     Γ ⊢[l] t ≡ t'' : A
 end
+
+/-! ## Redundancy audit (`#154`)
+
+- `EqTm.cong_refl'` and `EqTm.cong_pair'` are removed as primitive constructors and re-proved as
+  derived theorems in `HoTTLean/Syntax/Inversion.lean` (with non-circular helpers in
+  `HoTTLean/Syntax/Substitution.lean`): `cong_refl'` via `lam'`, `app_lam'`, `cong_app'`, and
+  `cong_Id`; `cong_pair'` via `lam'`, `app_lam'`, `cong_app'`, `idRec'`, `idRec_refl'`,
+  `cong_idRec'`, and `pair_fst_snd'` — all with zero universe-level bump.
+- `EqTm.cong_lam'` is retained as a constructor: body congruence (`cong_lam_body`) is independent
+  (a `Bool`-tagged `Π` model using `isBvar0` separates `λx. x` from `λx. code (el x)`), while
+  domain congruence follows from `cong_lam_body`, `lam_app'`, `app_lam'`, and `conv_binder` (kept
+  primitive to avoid splitting `SubstProof.subst_all`).
+- Partially redundant constructors kept as primitives: `cong_app'` (varying `B`), `cong_fst'` and
+  `cong_snd'` (term arg `p`), and `cong_idRec'` (term args `r`, `u`, `h`).
+- Primed presuppositions, `WfCtx.snoc`'s `WfCtx Γ`, and `WfTm.ax`'s `WfCtx Γ` remain as
+  constructors to avoid circularity before `InvProof.inv_all`. -/
 
 /-! ## Pretty-printers -/
 
