@@ -118,102 +118,124 @@ partial def equateTm (d : Q(Nat)) (l : Q(Nat)) (vT vt vu : Q(Val $χ)) :
   if let some pf := (← get).equateTm[key]? then return pf
   eventually (fun pf =>
     modify fun st => { st with equateTm := st.equateTm.insert key pf }) do
-  match vT with
-  | ~q(.pi $k $k' $vA $vB) => do
-    let x : Q(Val $χ) := q(.neut (.bvar $d) $vA)
-    let ⟨tx, txpost⟩ ← evalApp q($vt) q($x)
-    let ⟨ux, uxpost⟩ ← evalApp q($vu) q($x)
-    let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($k) q($vA) q($vB)
-    let tueq ← equateTm q($d + 1) q($k') q($Bx) q($tx) q($ux)
-    return q(by as_aux_lemma =>
-      introv _ vT vt vu
-      have ⟨_, _, _, vA, vB, eq⟩ := vT.inv_pi
-      subst_vars
+  -- Avoid η-expanding identical neutral terms at `.pi`/`.sigma`/`.univ` types
+  -- (e.g. `isEquiv₀₀` witnesses containing `Identity.rec`).
+  let fallthrough : TypecheckerM Q(∀ {E Γ T t u}, $d = Γ.length →
+      ValEqTp E Γ $l $vT T → ValEqTm E Γ $l $vt t T → ValEqTm E Γ $l $vu u T →
+      E ∣ Γ ⊢[$l] t ≡ u : T) := do
+    match vT with
+    | ~q(.pi $k $k' $vA $vB) => do
+      let x : Q(Val $χ) := q(.neut (.bvar $d) $vA)
+      let ⟨tx, txpost⟩ ← evalApp q($vt) q($x)
+      let ⟨ux, uxpost⟩ ← evalApp q($vu) q($x)
+      let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($k) q($vA) q($vB)
+      let tueq ← equateTm q($d + 1) q($k') q($Bx) q($tx) q($ux)
+      return q(by as_aux_lemma =>
+        introv _ vT vt vu
+        have ⟨_, _, _, vA, vB, eq⟩ := vT.inv_pi
+        subst_vars
 
-      -- Apply η law
-      apply EqTm.conv_eq _ eq.symm_tp
-      replace vt := vt.conv_tp eq
-      replace vu := vu.conv_tp eq
-      apply EqTm.lam_app vB.wf_tp vt.wf_tm
-        |>.trans_tm _
-        |>.trans_tm (EqTm.lam_app vB.wf_tp vu.wf_tm).symm_tm
+        -- Apply η law
+        apply EqTm.conv_eq _ eq.symm_tp
+        replace vt := vt.conv_tp eq
+        replace vu := vu.conv_tp eq
+        apply EqTm.lam_app vB.wf_tp vt.wf_tm
+          |>.trans_tm _
+          |>.trans_tm (EqTm.lam_app vB.wf_tp vu.wf_tm).symm_tm
 
-      -- Show equality of lambdas
-      gcongr
-      have := NeutEqTm.bvar (eq.wf_ctx.snoc vA.wf_tp) (Lookup.zero ..)
-      simp only [List.length_cons, Nat.sub_zero, Nat.add_one_sub_one] at this
-      have xwf := ValEqTm.neut_tm (vA.wk vA.wf_tp) this
-      have hBwk : _ := vB.wf_tp.subst (WfSb.wk vA.wf_tp |>.up vA.wf_tp)
-      have tx := $txpost hBwk (vt.wk vA.wf_tp) xwf
-      have ux := $uxpost hBwk (vu.wk vA.wf_tp) xwf
-      simp only [autosubst] at tx ux
-      have Bx := $Bxpost rfl vA vB
-      convert ($tueq (by simp) Bx tx ux) using 1 <;> autosubst
-    )
-  | ~q(.sigma $k $k' $vA $vB) => do
-    let ⟨tf, tfpost⟩ ← evalFst q($vt)
-    let ⟨uf, ufpost⟩ ← evalFst q($vu)
-    let feq ← equateTm q($d) q($k) q($vA) q($tf) q($uf)
-    let ⟨ts, tspost⟩ ← evalSnd q($vt)
-    let ⟨us, uspost⟩ ← evalSnd q($vu)
-    let ⟨Btf, Btfpost⟩ ← evalClosTp q($k) q($vB) q($tf)
-    let seq ← equateTm q($d) q($k') q($Btf) q($ts) q($us)
-    return q(by as_aux_lemma =>
-      introv deq vT vt vu
-      have ⟨_, _, _, vA, vB, eq⟩ := vT.inv_sigma
-      subst_vars
-
-      -- Apply η law
-      apply EqTm.conv_eq _ eq.symm_tp
-      replace vt := vt.conv_tp eq
-      replace vu := vu.conv_tp eq
-      apply EqTm.pair_fst_snd vB.wf_tp vt.wf_tm |>.trans_tm _ |>.trans_tm
-        (EqTm.pair_fst_snd vB.wf_tp vu.wf_tm).symm_tm
-
-      -- Show equality of pairs
-      have tf := $tfpost vB.wf_tp vt
-      have uf := $ufpost vB.wf_tp vu
-      have feq := $feq rfl vA tf uf
-      apply EqTm.cong_pair (EqTp.refl_tp vB.wf_tp) feq
-      . apply $seq rfl
-        . apply $Btfpost vB tf
-        . apply $tspost vB.wf_tp vt
-        . apply ($uspost vB.wf_tp vu).conv_tp
-          exact vB.wf_tp.subst_eq (EqSb.toSb feq.symm_tm)
-    )
-  | ~q(.univ $k) => do
-    let ⟨vA, vApost⟩ ← evalEl q($vt)
-    let ⟨vA', vApost'⟩ ← evalEl q($vu)
-    let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
-    return q(by as_aux_lemma =>
-      introv deq vT vt vu
-      have ⟨_, eq⟩ := vT.inv_univ
-      subst_vars
-
-      -- Apply η law
-      apply EqTm.conv_eq _ eq.symm_tp
-      replace vt := vt.conv_tp eq
-      replace vu := vu.conv_tp eq
-      apply EqTm.code_el vt.wf_tm |>.trans_tm _ |>.trans_tm
-        (EqTm.code_el vu.wf_tm).symm_tm
-
-      apply EqTm.cong_code eq.le_univMax
-      exact $Aeq rfl ($vApost vt) ($vApost' vu)
-    )
-  | _ =>
-    match vT, vt, vu with
-    | ~q(.Id $k $vA $va $vb), ~q(.refl _ _), ~q(.refl _ _) =>
+        -- Show equality of lambdas
+        gcongr
+        have := NeutEqTm.bvar (eq.wf_ctx.snoc vA.wf_tp) (Lookup.zero ..)
+        simp only [List.length_cons, Nat.sub_zero, Nat.add_one_sub_one] at this
+        have xwf := ValEqTm.neut_tm (vA.wk vA.wf_tp) this
+        have hBwk : _ := vB.wf_tp.subst (WfSb.wk vA.wf_tp |>.up vA.wf_tp)
+        have tx := $txpost hBwk (vt.wk vA.wf_tp) xwf
+        have ux := $uxpost hBwk (vu.wk vA.wf_tp) xwf
+        simp only [autosubst] at tx ux
+        have Bx := $Bxpost rfl vA vB
+        convert ($tueq (by simp) Bx tx ux) using 1 <;> autosubst
+      )
+    | ~q(.sigma $k $k' $vA $vB) => do
+      let ⟨tf, tfpost⟩ ← evalFst q($vt)
+      let ⟨uf, ufpost⟩ ← evalFst q($vu)
+      let feq ← equateTm q($d) q($k) q($vA) q($tf) q($uf)
+      let ⟨ts, tspost⟩ ← evalSnd q($vt)
+      let ⟨us, uspost⟩ ← evalSnd q($vu)
+      let ⟨Btf, Btfpost⟩ ← evalClosTp q($k) q($vB) q($tf)
+      let seq ← equateTm q($d) q($k') q($Btf) q($ts) q($us)
       return q(by as_aux_lemma =>
         introv deq vT vt vu
-        have ⟨_, _, _, _, eqt, eq⟩ := vt.inv_refl
-        have ⟨_, _, _, _, eqt', eq'⟩ := vu.inv_refl
+        have ⟨_, _, _, vA, vB, eq⟩ := vT.inv_sigma
         subst_vars
-        have ⟨_, _, _⟩ := eq.symm_tp.trans_tp eq' |>.inv_Id
-        apply eqt.trans_tm _ |>.trans_tm eqt'.symm_tm
+
+        -- Apply η law
         apply EqTm.conv_eq _ eq.symm_tp
-        gcongr
+        replace vt := vt.conv_tp eq
+        replace vu := vu.conv_tp eq
+        apply EqTm.pair_fst_snd vB.wf_tp vt.wf_tm |>.trans_tm _ |>.trans_tm
+          (EqTm.pair_fst_snd vB.wf_tp vu.wf_tm).symm_tm
+
+        -- Show equality of pairs
+        have tf := $tfpost vB.wf_tp vt
+        have uf := $ufpost vB.wf_tp vu
+        have feq := $feq rfl vA tf uf
+        apply EqTm.cong_pair (EqTp.refl_tp vB.wf_tp) feq
+        . apply $seq rfl
+          . apply $Btfpost vB tf
+          . apply $tspost vB.wf_tp vt
+          . apply ($uspost vB.wf_tp vu).conv_tp
+            exact vB.wf_tp.subst_eq (EqSb.toSb feq.symm_tm)
       )
-    | vT, ~q(.neut $nt _), ~q(.neut $nu _) => do
+    | ~q(.univ $k) => do
+      let ⟨vA, vApost⟩ ← evalEl q($vt)
+      let ⟨vA', vApost'⟩ ← evalEl q($vu)
+      let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
+      return q(by as_aux_lemma =>
+        introv deq vT vt vu
+        have ⟨_, eq⟩ := vT.inv_univ
+        subst_vars
+
+        -- Apply η law
+        apply EqTm.conv_eq _ eq.symm_tp
+        replace vt := vt.conv_tp eq
+        replace vu := vu.conv_tp eq
+        apply EqTm.code_el vt.wf_tm |>.trans_tm _ |>.trans_tm
+          (EqTm.code_el vu.wf_tm).symm_tm
+
+        apply EqTm.cong_code eq.le_univMax
+        exact $Aeq rfl ($vApost vt) ($vApost' vu)
+      )
+    | _ =>
+      match vT, vt, vu with
+      | ~q(.Id $k $vA $va $vb), ~q(.refl _ _), ~q(.refl _ _) =>
+        return q(by as_aux_lemma =>
+          introv deq vT vt vu
+          have ⟨_, _, _, _, eqt, eq⟩ := vt.inv_refl
+          have ⟨_, _, _, _, eqt', eq'⟩ := vu.inv_refl
+          subst_vars
+          have ⟨_, _, _⟩ := eq.symm_tp.trans_tp eq' |>.inv_Id
+          apply eqt.trans_tm _ |>.trans_tm eqt'.symm_tm
+          apply EqTm.conv_eq _ eq.symm_tp
+          gcongr
+        )
+      | vT, ~q(.neut $nt _), ~q(.neut $nu _) => do
+        let eq ← equateNeutTm q($d) q($nt) q($nu)
+        return q(by as_aux_lemma =>
+          introv deq vT vt vu
+          have ⟨_, nt⟩ := vt.inv_neut
+          have ⟨_, nu⟩ := vu.inv_neut
+          exact $eq deq nt nu |>.2
+        )
+      | _, vt, vu =>
+        throwError "cannot prove normal terms are equal\
+            {Lean.indentExpr vt |>.nest 2}\
+          {Lean.indentD "≡?≡"}\
+            {Lean.indentExpr vu |>.nest 2}\
+          {Lean.indentD "at type"}\
+            {Lean.indentExpr vT |>.nest 2}"
+  match vt, vu with
+  | ~q(.neut $nt _), ~q(.neut $nu _) =>
+    if nt == nu then
       let eq ← equateNeutTm q($d) q($nt) q($nu)
       return q(by as_aux_lemma =>
         introv deq vT vt vu
@@ -221,13 +243,9 @@ partial def equateTm (d : Q(Nat)) (l : Q(Nat)) (vT vt vu : Q(Val $χ)) :
         have ⟨_, nu⟩ := vu.inv_neut
         exact $eq deq nt nu |>.2
       )
-    | _, vt, vu =>
-      throwError "cannot prove normal terms are equal\
-          {Lean.indentExpr vt |>.nest 2}\
-        {Lean.indentD "≡?≡"}\
-          {Lean.indentExpr vu |>.nest 2}\
-        {Lean.indentD "at type"}\
-          {Lean.indentExpr vT |>.nest 2}"
+    else
+      fallthrough
+  | _, _ => fallthrough
 
 partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
     TypecheckerM Q(∀ {E Γ T U t u l}, $d = Γ.length →

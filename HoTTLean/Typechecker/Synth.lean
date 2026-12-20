@@ -1379,6 +1379,453 @@ private theorem wk_closed_val {E E' : Axioms Lean.Name} {Γ : Ctx Lean.Name} {l 
     convert t'.subst (WfSb.wk B) using 1
     rw [Expr.subst_of_isClosed _ ht.isClosed]
 
+private theorem subst_up_toSb {χ : Type*} (R a : Expr χ) (σ : Nat → Expr χ) :
+    (R.subst (Expr.up σ)).subst a.toSb = R.subst (Expr.snoc σ a) := by
+  autosubst
+
+private theorem up_apply_zero {χ : Type*} (σ : Nat → Expr χ) :
+    Expr.up σ 0 = .bvar 0 := by
+  unfold Expr.up; rfl
+
+private theorem up_apply_succ {χ : Type*} (σ : Nat → Expr χ) (n : Nat) :
+    Expr.up σ (n + 1) = (σ n).rename Nat.succ := by
+  unfold Expr.up; rfl
+
+private theorem rename_of_isClosed {χ : Type*} (ξ : Nat → Nat) {e : Expr χ} (h : e.isClosed) :
+    e.rename ξ = e := by
+  rw [Expr.rename_eq_subst_ofRen]
+  exact Expr.subst_of_isClosed _ h
+
+private theorem rename_add_zero {χ : Type*} (e : Expr χ) : e.rename (· + 0) = e := by
+  rw [Expr.rename_eq_subst_ofRen]
+  have h : Expr.ofRen χ (· + 0) = Expr.bvar := by funext x; simp [Expr.ofRen]
+  rw [h, Expr.subst_bvar]; rfl
+
+private theorem up_iter_lt_step {χ : Type*} (σ : Nat → Expr χ) (i : Nat)
+    (h : σ i = .bvar i) : Expr.up σ (i + 1) = .bvar (i + 1) := by
+  rw [up_apply_succ, h]; rfl
+
+private theorem up_iter_ge_zero {χ : Type*} (σ : Nat → Expr χ) (n : Nat) :
+    σ n = (σ n).rename (· + 0) :=
+  (rename_add_zero (σ n)).symm
+
+private theorem up_iter_ge_step {χ : Type*} (σ σ' : Nat → Expr χ) (k n : Nat)
+    (h : σ (n + k) = (σ' n).rename (· + k)) :
+    Expr.up σ (n + (k + 1)) = (σ' n).rename (· + (k + 1)) := by
+  rw [show n + (k + 1) = (n + k) + 1 by omega, up_apply_succ, h,
+    Expr.rename_eq_subst_ofRen, Expr.rename_eq_subst_ofRen, Expr.rename_eq_subst_ofRen,
+    Expr.subst_subst]
+  rfl
+
+private theorem wk_closed_tm_tp {χ : Type*} {E E' : Axioms χ} {Γ : Ctx χ} {l : Nat}
+    {t T : Expr χ} (hΓ : WfCtx E Γ) (le : E' ≤ E) (ht : E' ∣ [] ⊢[l] t : T) :
+    E ∣ Γ ⊢[l] t : T := by
+  induction Γ with
+  | nil => exact ht.of_axioms_le le
+  | cons _ _ ih =>
+    have hB := hΓ.inv_snoc
+    have hsub := (ih hB.wf_ctx).subst (WfSb.wk hB)
+    rwa [Expr.subst_of_isClosed _ ht.isClosed,
+      Expr.subst_of_isClosed _ ht.wf_tp.isClosed] at hsub
+
+private theorem app_spine_step {χ : Type*} {E : Axioms χ} {Γ Δ : Ctx χ}
+    {f a A R B : Expr χ} {σ : Nat → Expr χ} {k l l' : Nat}
+    (hmax : l' = max k l)
+    (hf : E ∣ Γ ⊢[l'] f : (Expr.pi A R).subst σ)
+    (hR : E ∣ (A, k) :: Δ ⊢[l] R)
+    (hσ : WfSb E Γ σ Δ)
+    (ha : E ∣ Γ ⊢[k] a : A.subst σ)
+    (hBeq : R.subst (Expr.up σ) = B) :
+    E ∣ Γ ⊢[l] .app B f a : R.subst (Expr.snoc σ a) := by
+  subst hmax
+  subst hBeq
+  have hB : E ∣ (A.subst σ, k) :: Γ ⊢[l] R.subst (Expr.up σ) :=
+    hR.subst (hσ.up hR.wf_binder)
+  have hf' : E ∣ Γ ⊢[max k l] f : .pi (A.subst σ) (R.subst (Expr.up σ)) := by
+    simpa [Expr.subst] using hf
+  exact subst_up_toSb R a σ ▸ WfTm.app hB hf' ha
+
+private theorem app_spine_step_env {χ : Type*} {E : Axioms χ} {Γ Δ : Ctx χ}
+    {vEnv : List (Val χ)} {σ : Nat → Expr χ} {A a : Expr χ} {va : Val χ} {k : Nat}
+    (hEnv : EnvEqSb E Γ vEnv σ Δ)
+    (hA : E ∣ Δ ⊢[k] A)
+    (hva : ValEqTm E Γ k va a (A.subst σ)) :
+    EnvEqSb E Γ (va :: vEnv) (Expr.snoc σ a) ((A, k) :: Δ) :=
+  EnvEqSb.snoc hEnv hA hva
+
+private theorem bvar_subst_eq {χ : Type*} (σ : Nat → Expr χ) (i : Nat) (e : Expr χ)
+    (h : σ i = e) : Expr.subst σ (.bvar i) = e :=
+  h
+
+private theorem rename_bvar_eq {χ : Type*} (ξ : Nat → Nat) (i j : Nat) (h : ξ i = j) :
+    Expr.rename (χ := χ) ξ (.bvar i) = .bvar j :=
+  congrArg (Expr.bvar (χ := χ)) h
+
+private theorem expr_congr₃ {α β γ δ : Type*} (f : α → β → γ → δ)
+    {a a' : α} {b b' : β} {c c' : γ} (ha : a = a') (hb : b = b') (hc : c = c') :
+    f a b c = f a' b' c' := by
+  subst ha hb hc; rfl
+
+private theorem expr_congr₅ {α β γ δ ε ζ : Type*} (f : α → β → γ → δ → ε → ζ)
+    {a a' : α} {b b' : β} {c c' : γ} {d d' : δ} {e e' : ε}
+    (ha : a = a') (hb : b = b') (hc : c = c') (hd : d = d') (he : e = e') :
+    f a b c d e = f a' b' c' d' e' := by
+  subst ha hb hc hd he; rfl
+
+private def iterUpQ (σ : Q(Nat → Expr Lean.Name)) : Nat → Q(Nat → Expr Lean.Name)
+  | 0 => σ
+  | k + 1 => q(Expr.up $(iterUpQ σ k))
+
+private def evalRenNat (base : Nat) (depth : Nat) (i : Nat) : Nat :=
+  if i < depth then i else i + base
+
+/-- Prove `e.rename ξ = target` structurally without unfolding `CheckedDef.val` or `Nat.max`. -/
+private partial def proveRenameEqM? (base : Nat) (depth : Nat)
+    (ξ : Q(Nat → Nat)) (e target : Q(Expr Lean.Name)) :
+    TypecheckerM (Option Q(($e).rename $ξ = $target)) := do
+  match e with
+  | ~q(.univ $l) =>
+    match target with
+    | ~q(.univ $l') =>
+      if l == l' then
+        have : $l =Q $l' := .unsafeIntro
+        return some q(rfl)
+      return none
+    | _ => return none
+  | ~q(.bvar $i) =>
+    let some n := (← Lean.Meta.whnf i).rawNatLit? | return none
+    match target with
+    | ~q(.bvar $j) =>
+      let some m := (← Lean.Meta.whnf j).rawNatLit? | return none
+      if evalRenNat base depth n == m then
+        let hnat : Q($ξ $i = $j) ← try
+            pure (← Lean.Meta.mkEqRefl (Lean.mkApp ξ i) : Lean.Expr)
+          catch _ =>
+            return none
+        return some q(rename_bvar_eq (χ := Lean.Name) $ξ $i $j $hnat)
+      return none
+    | _ => return none
+  | ~q(.ax $c $A) =>
+    match target with
+    | ~q(.ax $c' $A') =>
+      if c == c' then
+        if let some hA ← proveRenameEqM? base depth ξ A A' then
+          have : $c =Q $c' := .unsafeIntro
+          return some q(congrArg (Expr.ax $c) $hA)
+      return none
+    | _ => return none
+  | ~q(.pi $A $B) =>
+    match target with
+    | ~q(.pi $A' $B') =>
+      if let some hA ← proveRenameEqM? base depth ξ A A' then
+        if let some hB ← proveRenameEqM? base (depth + 1) q(Expr.upr $ξ) B B' then
+          return some q(congrArg₂ Expr.pi $hA $hB)
+      return none
+    | _ => return none
+  | ~q(.sigma $A $B) =>
+    match target with
+    | ~q(.sigma $A' $B') =>
+      if let some hA ← proveRenameEqM? base depth ξ A A' then
+        if let some hB ← proveRenameEqM? base (depth + 1) q(Expr.upr $ξ) B B' then
+          return some q(congrArg₂ Expr.sigma $hA $hB)
+      return none
+    | _ => return none
+  | ~q(.lam $A $b) =>
+    match target with
+    | ~q(.lam $A' $b') =>
+      if let some hA ← proveRenameEqM? base depth ξ A A' then
+        if let some hb ← proveRenameEqM? base (depth + 1) q(Expr.upr $ξ) b b' then
+          return some q(congrArg₂ Expr.lam $hA $hb)
+      return none
+    | _ => return none
+  | ~q(.app $B $f $a) =>
+    match target with
+    | ~q(.app $B' $f' $a') =>
+      if let some hB ← proveRenameEqM? base (depth + 1) q(Expr.upr $ξ) B B' then
+        if let some hf ← proveRenameEqM? base depth ξ f f' then
+          if let some ha ← proveRenameEqM? base depth ξ a a' then
+            return some q(expr_congr₃ Expr.app $hB $hf $ha)
+      return none
+    | _ => return none
+  | ~q(.pair $B $f $s) =>
+    match target with
+    | ~q(.pair $B' $f' $s') =>
+      if let some hB ← proveRenameEqM? base (depth + 1) q(Expr.upr $ξ) B B' then
+        if let some hf ← proveRenameEqM? base depth ξ f f' then
+          if let some hs ← proveRenameEqM? base depth ξ s s' then
+            return some q(expr_congr₃ Expr.pair $hB $hf $hs)
+      return none
+    | _ => return none
+  | ~q(.fst $A $B $p) =>
+    match target with
+    | ~q(.fst $A' $B' $p') =>
+      if let some hA ← proveRenameEqM? base depth ξ A A' then
+        if let some hB ← proveRenameEqM? base (depth + 1) q(Expr.upr $ξ) B B' then
+          if let some hp ← proveRenameEqM? base depth ξ p p' then
+            return some q(expr_congr₃ Expr.fst $hA $hB $hp)
+      return none
+    | _ => return none
+  | ~q(.snd $A $B $p) =>
+    match target with
+    | ~q(.snd $A' $B' $p') =>
+      if let some hA ← proveRenameEqM? base depth ξ A A' then
+        if let some hB ← proveRenameEqM? base (depth + 1) q(Expr.upr $ξ) B B' then
+          if let some hp ← proveRenameEqM? base depth ξ p p' then
+            return some q(expr_congr₃ Expr.snd $hA $hB $hp)
+      return none
+    | _ => return none
+  | ~q(.Id $A $a $b) =>
+    match target with
+    | ~q(.Id $A' $a' $b') =>
+      if let some hA ← proveRenameEqM? base depth ξ A A' then
+        if let some ha ← proveRenameEqM? base depth ξ a a' then
+          if let some hb ← proveRenameEqM? base depth ξ b b' then
+            return some q(expr_congr₃ Expr.Id $hA $ha $hb)
+      return none
+    | _ => return none
+  | ~q(.refl $a) =>
+    match target with
+    | ~q(.refl $a') =>
+      if let some ha ← proveRenameEqM? base depth ξ a a' then
+        return some q(congrArg Expr.refl $ha)
+      return none
+    | _ => return none
+  | ~q(.idRec $a $M $r $b $h) =>
+    match target with
+    | ~q(.idRec $a' $M' $r' $b' $h') =>
+      if let some ha ← proveRenameEqM? base depth ξ a a' then
+        if let some hM ← proveRenameEqM? base (depth + 2) q(Expr.upr (Expr.upr $ξ)) M M' then
+          if let some hr ← proveRenameEqM? base depth ξ r r' then
+            if let some hb ← proveRenameEqM? base depth ξ b b' then
+              if let some hh ← proveRenameEqM? base depth ξ h h' then
+                return some q(expr_congr₅ Expr.idRec $ha $hM $hr $hb $hh)
+      return none
+    | _ => return none
+  | ~q(.el $a) =>
+    match target with
+    | ~q(.el $a') =>
+      if let some ha ← proveRenameEqM? base depth ξ a a' then
+        return some q(congrArg Expr.el $ha)
+      return none
+    | _ => return none
+  | ~q(.code $A) =>
+    match target with
+    | ~q(.code $A') =>
+      if let some hA ← proveRenameEqM? base depth ξ A A' then
+        return some q(congrArg Expr.code $hA)
+      return none
+    | _ => return none
+  | ~q(@CheckedDef.val _ $E' $d) =>
+    let _ := E'
+    if e == target then
+      have : $target =Q $e := .unsafeIntro
+      return some q(rename_of_isClosed $ξ ($d).wf_val.isClosed)
+    return none
+  | ~q(@CheckedAx.val _ $E' $ax) =>
+    let _ := E'
+    if e == target then
+      have : $target =Q $e := .unsafeIntro
+      return some q(rename_of_isClosed $ξ ($ax).wf_val.isClosed)
+    return none
+  | _ => return none
+
+private def proveUpLt (σ : Q(Nat → Expr Lean.Name)) : (k i : Nat) → i < k → Lean.Expr
+  | k + 1, 0, _ =>
+    Lean.mkAppN (.const ``up_apply_zero [.zero]) #[q(Lean.Name), iterUpQ σ k]
+  | k + 1, i + 1, h =>
+    Lean.mkAppN (.const ``up_iter_lt_step [.zero])
+      #[q(Lean.Name), iterUpQ σ k, Lean.mkNatLit i,
+        proveUpLt σ k i (Nat.lt_of_succ_lt_succ h)]
+
+private def proveUpGe (σ : Q(Nat → Expr Lean.Name)) (n : Nat) : (k : Nat) → Lean.Expr
+  | 0 =>
+    Lean.mkAppN (.const ``up_iter_ge_zero [.zero]) #[q(Lean.Name), σ, Lean.mkNatLit n]
+  | k + 1 =>
+    Lean.mkAppN (.const ``up_iter_ge_step [.zero])
+      #[q(Lean.Name), iterUpQ σ k, σ, Lean.mkNatLit k, Lean.mkNatLit n, proveUpGe σ n k]
+
+/-- Prove `e.subst (Expr.up^[shift] σ) = target` structurally without unfolding
+`CheckedDef.val`, `CheckedAx.val`, or `Nat.max`. -/
+private partial def proveSubstEqM? (σ σs : Q(Nat → Expr Lean.Name))
+    (sb : List Q(Expr Lean.Name)) (shift : Nat) (e target : Q(Expr Lean.Name)) :
+    TypecheckerM (Option Q(($e).subst $σs = $target)) := do
+  match e with
+  | ~q(.univ $l) =>
+    match target with
+    | ~q(.univ $l') =>
+      if l == l' then
+        have : $l =Q $l' := .unsafeIntro
+        return some q(rfl)
+      return none
+    | _ => return none
+  | ~q(.bvar $i) =>
+    let some n := (← Lean.Meta.whnf i).rawNatLit? | return none
+    if hlt : n < shift then
+      match target with
+      | ~q(.bvar $j) =>
+        let some m := (← Lean.Meta.whnf j).rawNatLit? | return none
+        if n == m then
+          let hpf := proveUpLt σ shift n hlt
+          let res := Lean.mkAppN (.const ``bvar_subst_eq [.zero])
+            #[q(Lean.Name), σs, i, target, hpf]
+          return some res
+        return none
+      | _ => return none
+    else
+      let off := n - shift
+      if let some val := sb[off]? then
+        let nameE : Lean.Expr := .const ``Lean.Name []
+        let shE : Q(Nat) := Lean.mkNatLit shift
+        let hsnoc : Lean.Expr ← try
+            Lean.Meta.mkEqRefl val
+          catch _ =>
+            return none
+        let hge0 := proveUpGe σ off shift
+        let renFn : Q(Nat → Nat) :=
+          .lam `x q(Nat) (Lean.mkAppN (.const ``Nat.add []) #[.bvar 0, shE]) .default
+        let hge ← Lean.Meta.mkEqTrans hge0
+          (← Lean.Meta.mkCongrArg
+            (Lean.mkAppN (.const ``Expr.rename [.zero]) #[nameE, renFn])
+            hsnoc)
+        if shift == 0 then
+          if val == target then
+            let hz := Lean.mkAppN (.const ``rename_add_zero [.zero]) #[nameE, val]
+            let htot ← Lean.Meta.mkEqTrans hge hz
+            return some (Lean.mkAppN (.const ``bvar_subst_eq [.zero])
+              #[nameE, σs, i, target, htot])
+          return none
+        else
+          match ← proveRenameEqM? shift 0 renFn val target with
+          | some hren =>
+            let htot ← Lean.Meta.mkEqTrans hge hren
+            return some (Lean.mkAppN (.const ``bvar_subst_eq [.zero])
+              #[nameE, σs, i, target, htot])
+          | none => return none
+      return none
+  | ~q(.ax $c $A) =>
+    match target with
+    | ~q(.ax $c' $A') =>
+      if c == c' then
+        if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+          have : $c =Q $c' := .unsafeIntro
+          return some q(congrArg (Expr.ax $c) $hA)
+      return none
+    | _ => return none
+  | ~q(.pi $A $B) =>
+    match target with
+    | ~q(.pi $A' $B') =>
+      if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+        if let some hB ← proveSubstEqM? σ q(Expr.up $σs) sb (shift + 1) B B' then
+          return some q(congrArg₂ Expr.pi $hA $hB)
+      return none
+    | _ => return none
+  | ~q(.sigma $A $B) =>
+    match target with
+    | ~q(.sigma $A' $B') =>
+      if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+        if let some hB ← proveSubstEqM? σ q(Expr.up $σs) sb (shift + 1) B B' then
+          return some q(congrArg₂ Expr.sigma $hA $hB)
+      return none
+    | _ => return none
+  | ~q(.lam $A $b) =>
+    match target with
+    | ~q(.lam $A' $b') =>
+      if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+        if let some hb ← proveSubstEqM? σ q(Expr.up $σs) sb (shift + 1) b b' then
+          return some q(congrArg₂ Expr.lam $hA $hb)
+      return none
+    | _ => return none
+  | ~q(.app $B $f $a) =>
+    match target with
+    | ~q(.app $B' $f' $a') =>
+      if let some hB ← proveSubstEqM? σ q(Expr.up $σs) sb (shift + 1) B B' then
+        if let some hf ← proveSubstEqM? σ σs sb shift f f' then
+          if let some ha ← proveSubstEqM? σ σs sb shift a a' then
+            return some q(expr_congr₃ Expr.app $hB $hf $ha)
+      return none
+    | _ => return none
+  | ~q(.pair $B $f $s) =>
+    match target with
+    | ~q(.pair $B' $f' $s') =>
+      if let some hB ← proveSubstEqM? σ q(Expr.up $σs) sb (shift + 1) B B' then
+        if let some hf ← proveSubstEqM? σ σs sb shift f f' then
+          if let some hs ← proveSubstEqM? σ σs sb shift s s' then
+            return some q(expr_congr₃ Expr.pair $hB $hf $hs)
+      return none
+    | _ => return none
+  | ~q(.fst $A $B $p) =>
+    match target with
+    | ~q(.fst $A' $B' $p') =>
+      if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+        if let some hB ← proveSubstEqM? σ q(Expr.up $σs) sb (shift + 1) B B' then
+          if let some hp ← proveSubstEqM? σ σs sb shift p p' then
+            return some q(expr_congr₃ Expr.fst $hA $hB $hp)
+      return none
+    | _ => return none
+  | ~q(.snd $A $B $p) =>
+    match target with
+    | ~q(.snd $A' $B' $p') =>
+      if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+        if let some hB ← proveSubstEqM? σ q(Expr.up $σs) sb (shift + 1) B B' then
+          if let some hp ← proveSubstEqM? σ σs sb shift p p' then
+            return some q(expr_congr₃ Expr.snd $hA $hB $hp)
+      return none
+    | _ => return none
+  | ~q(.Id $A $a $b) =>
+    match target with
+    | ~q(.Id $A' $a' $b') =>
+      if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+        if let some ha ← proveSubstEqM? σ σs sb shift a a' then
+          if let some hb ← proveSubstEqM? σ σs sb shift b b' then
+            return some q(expr_congr₃ Expr.Id $hA $ha $hb)
+      return none
+    | _ => return none
+  | ~q(.refl $a) =>
+    match target with
+    | ~q(.refl $a') =>
+      if let some ha ← proveSubstEqM? σ σs sb shift a a' then
+        return some q(congrArg Expr.refl $ha)
+      return none
+    | _ => return none
+  | ~q(.idRec $a $M $r $b $h) =>
+    match target with
+    | ~q(.idRec $a' $M' $r' $b' $h') =>
+      if let some ha ← proveSubstEqM? σ σs sb shift a a' then
+        if let some hM ← proveSubstEqM? σ q(Expr.up (Expr.up $σs)) sb (shift + 2) M M' then
+          if let some hr ← proveSubstEqM? σ σs sb shift r r' then
+            if let some hb ← proveSubstEqM? σ σs sb shift b b' then
+              if let some hh ← proveSubstEqM? σ σs sb shift h h' then
+                return some q(expr_congr₅ Expr.idRec $ha $hM $hr $hb $hh)
+      return none
+    | _ => return none
+  | ~q(.el $a) =>
+    match target with
+    | ~q(.el $a') =>
+      if let some ha ← proveSubstEqM? σ σs sb shift a a' then
+        return some q(congrArg Expr.el $ha)
+      return none
+    | _ => return none
+  | ~q(.code $A) =>
+    match target with
+    | ~q(.code $A') =>
+      if let some hA ← proveSubstEqM? σ σs sb shift A A' then
+        return some q(congrArg Expr.code $hA)
+      return none
+    | _ => return none
+  | ~q(@CheckedDef.val _ $E' $d) =>
+    let _ := E'
+    if e == target then
+      have : $target =Q $e := .unsafeIntro
+      return some q(Expr.subst_of_isClosed $σs ($d).wf_val.isClosed)
+    return none
+  | ~q(@CheckedAx.val _ $E' $ax) =>
+    let _ := E'
+    if e == target then
+      have : $target =Q $e := .unsafeIntro
+      return some q(Expr.subst_of_isClosed $σs ($ax).wf_val.isClosed)
+    return none
+  | _ => return none
+
 mutual
 variable (E : Q(Axioms Lean.Name)) (Ewf : Q(($E).Wf))
 
@@ -1535,6 +1982,8 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       . autosubst; apply EqTp.refl_tp A
     )⟩
   | ~q(.app $B $f $a) => do
+    if let some res ← synthAppSpine? q($vΓ) q($l) q($t) then
+      return res
     let ⟨k, _⟩ ← evalSynthLvlFastM q(($vΓ).toLvls) q($a)
     let ⟨vA, vApost⟩ ← synthTm q($vΓ) q($k) q($a)
     let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($l) q($B)
@@ -1708,6 +2157,146 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
         WfTm.code (($huMax).symm ▸ $lmax) ($Awf vΓ)⟩)⟩
   | t =>
     throwError "expected a term, got{Lean.indentExpr t}"
+
+/-- Linear-time synthesis for an application spine headed by a `CheckedDef.val` or
+`CheckedAx.val`. Reuses the head's closed `wf_tp` via `WfTp.inv_pi` and `WfTm.app` instead of
+re-checking every intermediate `Π`-body annotation with `checkTp`. Returns `none` to fall back
+to the general `.app` rule whenever a shape does not match. -/
+partial def synthAppSpine? (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Name)) :
+    TypecheckerM (Option ((vT : Q(Val Lean.Name)) × Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ →
+      ∃ T, ValEqTp $E Γ $l $vT T ∧ ($E ∣ Γ ⊢[$l] ($t) : T)))) := do
+  let rec peel (cur : Q(Expr Lean.Name)) (acc : List (Q(Expr Lean.Name) × Q(Expr Lean.Name))) :
+      Q(Expr Lean.Name) × List (Q(Expr Lean.Name) × Q(Expr Lean.Name)) :=
+    if cur.isAppOfArity ``Expr.app 4 then
+      let args := cur.getAppArgs
+      have B : Q(Expr Lean.Name) := args[1]!
+      have f : Q(Expr Lean.Name) := args[2]!
+      have a : Q(Expr Lean.Name) := args[3]!
+      peel f ((B, a) :: acc)
+    else
+      (cur, acc)
+  let (head, spine) := peel t []
+  if spine.isEmpty then return none
+  let rec go (curL : Q(Nat)) (tmpl : Q(Expr Lean.Name)) (curTm : Q(Expr Lean.Name))
+      (Δ : Q(Ctx Lean.Name)) (vEnv : Q(List (Val Lean.Name))) (vLvls : Q(List Nat))
+      (hLvls : Q($vLvls = List.map (·.snd) $Δ))
+      (σ : Q(Nat → Expr Lean.Name)) (sb : List Q(Expr Lean.Name))
+      (hTmpl : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → WfTp $E $Δ $curL $tmpl))
+      (hEnv : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → EnvEqSb $E Γ $vEnv $σ $Δ))
+      (hCur : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → WfTm $E Γ $curL (($tmpl).subst $σ) $curTm))
+      (rest : List (Q(Expr Lean.Name) × Q(Expr Lean.Name))) :
+      TypecheckerM (Option ((vT : Q(Val Lean.Name)) × Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ →
+        ∃ T, ValEqTp $E Γ $l $vT T ∧ ($E ∣ Γ ⊢[$l] ($t) : T)))) := do
+    match rest with
+    | [] =>
+      let hLeq ← equateNatM l curL
+      let ⟨vOut, hvOut⟩ ← evalTp vEnv vLvls tmpl
+      have : $curTm =Q $t := .unsafeIntro
+      return some ⟨vOut, q(by as_aux_lemma =>
+        introv vΓ
+        have hEqL : $l = $curL := $hLeq
+        subst hEqL
+        exact ⟨($tmpl).subst $σ, $hvOut ($hEnv vΓ) $hLvls ($hTmpl vΓ), $hCur vΓ⟩)⟩
+    | (B, a) :: rest' =>
+      match tmpl with
+      | ~q(.pi $A $R) =>
+        let ⟨k, hA_lvl⟩ ← evalSynthLvlFastM vLvls A
+        let ⟨l', hR_lvl⟩ ← evalSynthLvlFastM q($k :: $vLvls) R
+        let hmax ← equateNatM curL q(max $k $l')
+        let some hBeq ← proveSubstEqM? σ q(Expr.up $σ) sb 1 R B | return none
+        let ⟨vA_arg, hA_arg⟩ ← synthTm vΓ k a
+        let ⟨vA_tmpl, hEvalA⟩ ← evalTp vEnv vLvls A
+        let hAeq ← equateTp q(($vΓ).length) k vA_arg vA_tmpl
+        let ⟨va, hva⟩ ← evalTmId vΓ a
+        let Δ' : Q(Ctx Lean.Name) := q(($A, $k) :: $Δ)
+        let vLvls' : Q(List Nat) := q($k :: $vLvls)
+        let hLvls' : Q($vLvls' = List.map (·.snd) $Δ') :=
+          q(congrArg (List.cons $k) $hLvls)
+        let σ' : Q(Nat → Expr Lean.Name) := q(Expr.snoc $σ $a)
+        let curTm' : Q(Expr Lean.Name) := q(.app $B $curTm $a)
+        let hR : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → WfTp $E $Δ' $l' $R) :=
+          q(by as_aux_lemma =>
+            introv vΓ
+            have ⟨k', l'', _, hR⟩ := ($hTmpl vΓ).inv_pi
+            have hk : k' = $k :=
+              hR.wf_binder.lvl_eq_synthLvl.trans (by
+                change synthLvl.go (List.map Prod.snd $Δ) $A = $k
+                rw [← $hLvls]
+                exact $hA_lvl)
+            subst k'
+            have hl'' : l'' = $l' :=
+              hR.lvl_eq_synthLvl.trans (by
+                change synthLvl.go ($k :: List.map Prod.snd $Δ) $R = $l'
+                rw [← $hLvls]
+                exact $hR_lvl)
+            subst l''
+            exact hR)
+        let hCur' : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ →
+            WfTm $E Γ $l' (($R).subst $σ') $curTm') :=
+          q(by as_aux_lemma =>
+            introv vΓ
+            have hEnv := $hEnv vΓ
+            have hR := $hR vΓ
+            have hA_wf := hR.wf_binder
+            have hvA_t := $hEvalA hEnv $hLvls hA_wf
+            have ⟨_, hvA_a, ha⟩ := $hA_arg vΓ
+            have hconv := $hAeq vΓ.length_eq hvA_a hvA_t
+            have ha_t := ha.conv hconv
+            exact app_spine_step $hmax ($hCur vΓ) hR hEnv.wf_sb ha_t $hBeq)
+        let hEnv' : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ →
+            EnvEqSb $E Γ ($va :: $vEnv) $σ' $Δ') :=
+          q(by as_aux_lemma =>
+            introv vΓ
+            have hEnv := $hEnv vΓ
+            have hR := $hR vΓ
+            have hA_wf := hR.wf_binder
+            have hvA_t := $hEvalA hEnv $hLvls hA_wf
+            have ⟨_, hvA_a, ha⟩ := $hA_arg vΓ
+            have hconv := $hAeq vΓ.length_eq hvA_a hvA_t
+            have ha_t := ha.conv hconv
+            have hva := ($hva vΓ ha_t)
+            exact app_spine_step_env hEnv hA_wf hva)
+        go l' R curTm' Δ' q($va :: $vEnv) vLvls' hLvls' σ' (a :: sb) hR hEnv' hCur' rest'
+      | _ => return none
+  let emptyCtx : Q(Ctx Lean.Name) := q([])
+  let emptyLvls : Q(List Nat) := q([])
+  let hLvls0 : Q($emptyLvls = List.map (·.snd) $emptyCtx) := q(rfl)
+  match head with
+  | ~q(@CheckedDef.val _ $E' $defn) => do
+    let le ← checkAxiomsLeM q($E') q($E)
+    let ⟨hl, hhl⟩ ← projDefOrAxLvlM q(($defn).l) defn
+    let tp : Q(Expr Lean.Name) := match ← reduceAxProj? q(($defn).tp) with
+      | some v => v
+      | none => q(($defn).tp)
+    have : $tp =Q ($defn).tp := .unsafeIntro
+    let hTmpl : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → WfTp $E $emptyCtx $hl $tp) :=
+      q(fun _ => ($hhl).symm ▸ ($defn).wf_tp.of_axioms_le $le)
+    let hCur : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → WfTm $E Γ $hl (($tp).subst Expr.bvar) $head) :=
+      q(fun vΓ => by
+        rw [Expr.subst_bvar]
+        exact ($hhl).symm ▸ wk_closed_tm_tp vΓ.wf_ctx $le ($defn).wf_val)
+    let hEnv : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → EnvEqSb $E Γ [] Expr.bvar $emptyCtx) :=
+      q(fun vΓ => EnvEqSb.nil Expr.bvar vΓ.wf_ctx)
+    go hl tp head emptyCtx q([]) emptyLvls hLvls0 q(Expr.bvar) [] hTmpl hEnv hCur spine
+  | ~q(@CheckedAx.val _ $E' $ax) => do
+    let le ← checkAxiomsLeM q(($ax).snocAxioms) q($E)
+    let ⟨hl, hhl⟩ ← projDefOrAxLvlM q(($ax).l) ax
+    let tp : Q(Expr Lean.Name) := match ← reduceAxProj? q(($ax).tp) with
+      | some v => v
+      | none => q(($ax).tp)
+    have : $tp =Q ($ax).tp := .unsafeIntro
+    let hTmpl : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → WfTp $E $emptyCtx $hl $tp) :=
+      q(fun _ => ($hhl).symm ▸ ($ax).wf_tp.of_axioms_le
+        ⟨Nat.le_trans ($ax).le_snocAxioms.1 ($le).1,
+         fun _ _ h => ($le).2 (($ax).le_snocAxioms.2 h)⟩)
+    let hCur : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → WfTm $E Γ $hl (($tp).subst Expr.bvar) $head) :=
+      q(fun vΓ => by
+        rw [Expr.subst_bvar]
+        exact ($hhl).symm ▸ wk_closed_tm_tp vΓ.wf_ctx $le ($ax).wf_val)
+    let hEnv : Q(∀ {Γ}, TpEnvEqCtx $E $vΓ Γ → EnvEqSb $E Γ [] Expr.bvar $emptyCtx) :=
+      q(fun vΓ => EnvEqSb.nil Expr.bvar vΓ.wf_ctx)
+    go hl tp head emptyCtx q([]) emptyLvls hLvls0 q(Expr.bvar) [] hTmpl hEnv hCur spine
+  | _ => return none
 end
 
 end SynthLean
