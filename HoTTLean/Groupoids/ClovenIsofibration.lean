@@ -112,6 +112,59 @@ lemma eqToHom_comp_liftIso {X Y : D} (f : X ⟶ Y) [IsIso f] {X' X'' : C}
   subst hX''
   simp
 
+lemma liftObj_congr {X Y₁ Y₂ : D} {f : X ⟶ Y₁} [IsIso f] {g : X ⟶ Y₂} [IsIso g]
+    (hY : Y₁ = Y₂) (hfg : f = g ≫ eqToHom hY.symm) {X' : C} (hX' : F.obj X' = X) :
+    I.liftObj f hX' = I.liftObj g hX' := by
+  subst hY
+  simp only [eqToHom_refl, Category.comp_id] at hfg
+  subst hfg; rfl
+
+lemma liftIso_congr {X Y₁ Y₂ : D} {f : X ⟶ Y₁} [IsIso f] {g : X ⟶ Y₂} [IsIso g]
+    (hY : Y₁ = Y₂) (hfg : f = g ≫ eqToHom hY.symm) {X' : C} (hX' : F.obj X' = X) :
+    I.liftIso f hX' = I.liftIso g hX' ≫ eqToHom (I.liftObj_congr hY hfg hX').symm := by
+  subst hY
+  simp only [eqToHom_refl, Category.comp_id] at hfg
+  subst hfg; simp
+
+lemma liftIso_congr_heq {X Y₁ Y₂ : D} {f : X ⟶ Y₁} [IsIso f] {g : X ⟶ Y₂} [IsIso g]
+    (hY : Y₁ = Y₂) (hfg : f = g ≫ eqToHom hY.symm) {X' : C} (hX' : F.obj X' = X) :
+    I.liftIso f hX' ≍ I.liftIso g hX' := by
+  subst hY
+  simp only [eqToHom_refl, Category.comp_id] at hfg
+  subst hfg; rfl
+
+private lemma inv_heq {X Y₁ Y₂ : C} {f : X ⟶ Y₁} [IsIso f] {g : X ⟶ Y₂} [IsIso g]
+    (hY : Y₁ = Y₂) (hfg : f ≍ g) : CategoryTheory.inv f ≍ CategoryTheory.inv g := by
+  subst hY; cases eq_of_heq hfg; rfl
+
+@[simp]
+lemma liftObj_comp_eqToHom {X Y Z : D} (f : X ⟶ Y) [IsIso f] (h : Y = Z)
+    {X' : C} (hX' : F.obj X' = X) :
+    I.liftObj (f ≫ eqToHom h) hX' = I.liftObj f hX' := by
+  subst h; simp
+
+@[simp]
+lemma liftIso_eqToHom_right {X Y Z : D} (f : X ⟶ Y) [IsIso f] (h : Y = Z)
+    {X' : C} (hX' : F.obj X' = X) :
+    I.liftIso (f ≫ eqToHom h) hX' =
+    I.liftIso f hX' ≫ eqToHom (I.liftObj_comp_eqToHom f h hX').symm := by
+  subst h
+  exact I.liftIso_congr rfl (by simp) hX'
+
+@[simp]
+lemma liftObj_eqToHom_comp {X Y Z : D} (h : X = Y) (f : Y ⟶ Z) [IsIso f]
+    {X' : C} (hX' : F.obj X' = X) :
+    I.liftObj (eqToHom h ≫ f) hX' = I.liftObj f (hX'.trans h) := by
+  subst h; simp
+
+@[simp]
+lemma liftIso_eqToHom_left {X Y Z : D} (h : X = Y) (f : Y ⟶ Z) [IsIso f]
+    {X' : C} (hX' : F.obj X' = X) :
+    I.liftIso (eqToHom h ≫ f) hX' =
+    I.liftIso f (hX'.trans h) ≫ eqToHom (I.liftObj_eqToHom_comp h f hX').symm := by
+  subst h
+  exact I.liftIso_congr rfl (by simp) hX'
+
 class IsSplit {C : Type u} {D : Type u₁} [Category.{v} C] [Category.{v₁} D]
     {F : C ⥤ D} (I : ClovenIsofibration F) where
   liftObj_id {X : D} {X' : C} (hX' : F.obj X' = X) : I.liftObj (𝟙 X) hX' = X'
@@ -152,7 +205,7 @@ def classifier.map.obj {X Y : Γ} (f : X ⟶ Y) (a : F.Fiber X) : F.Fiber Y :=
   ⟨I.liftObj f a.2, ClovenIsofibration.obj_liftObj ..⟩
 
 set_option backward.isDefEq.respectTransparency false in
-def classifier.map.map  {X Y} (f: X ⟶ Y) {a b : F.Fiber X} (m : a ⟶ b) :
+def classifier.mapHom {X Y} (f : X ⟶ Y) {a b : F.Fiber X} (m : a ⟶ b) :
     map.obj I f a ⟶ map.obj I f b :=
   let i1 : a.1 ⟶ I.liftObj f a.2 := I.liftIso f a.2
   let i2 := I.liftIso f b.2
@@ -160,30 +213,38 @@ def classifier.map.map  {X Y} (f: X ⟶ Y) {a b : F.Fiber X} (m : a ⟶ b) :
   have e : 𝟙 Y = eqToHom (by simp [obj_liftObj]) ≫
       F.map (CategoryTheory.inv i1 ≫ Fiber.fiberInclusion.map m ≫ i2) ≫
       eqToHom (by simp [obj_liftObj]) := by
-    simp [i1, i2, Fiber.functor_map_fiberInclusion_map, Functor.map_inv, map_liftIso']
+    have hm := IsHomLift.fac' F (𝟙 X) (Fiber.fiberInclusion.map m)
+    have h1 := F.map_comp (CategoryTheory.inv i1) (Fiber.fiberInclusion.map m ≫ i2)
+    have h2 := F.map_comp (Fiber.fiberInclusion.map m) i2
+    rw [h1, h2, F.map_inv]
+    simp only [i1, i2, map_liftIso', hm, Category.assoc, eqToHom_trans_assoc, IsIso.inv_comp,
+      inv_eqToHom, eqToHom_trans]
+    simp
   have : F.IsHomLift (𝟙 Y) i := by
-    simp only[i, e]
+    simp only [i, e]
     apply IsHomLift.of_fac _ _ _ (ClovenIsofibration.obj_liftObj ..)
       (ClovenIsofibration.obj_liftObj ..)
     simp
   Fiber.homMk F _ i
 
-lemma classifier.map.map_id {X Y} (f : X ⟶ Y) (a: F.Fiber X):
-  map.map I f (𝟙 a) = 𝟙 (map.obj I f a) := by
-   ext
-   simp [map, Fiber.homMk, Fiber.fiberInclusion, classifier.map.obj]
-   rfl
+lemma classifier.map.map_id {X Y} (f : X ⟶ Y) (a : F.Fiber X) :
+  classifier.mapHom I f (𝟙 a) = 𝟙 (map.obj I f a) := by
+  ext
+  simp [mapHom, Fiber.homMk, Fiber.fiberInclusion, classifier.map.obj]
+  rfl
 
 set_option backward.isDefEq.respectTransparency false in
-lemma classifier.map.map_comp {X Y} (f: X ⟶ Y) {a b c: F.Fiber X} (m1 : a ⟶ b) (m2: b ⟶ c):
-  map.map I f (m1 ≫ m2) = map.map I f m1 ≫ map.map I f m2 := by
-   ext
-   simp[classifier.map.map]
+lemma classifier.map.map_comp {X Y} (f : X ⟶ Y) {a b c : F.Fiber X} (m1 : a ⟶ b) (m2 : b ⟶ c) :
+  classifier.mapHom I f (m1 ≫ m2) = classifier.mapHom I f m1 ≫ classifier.mapHom I f m2 := by
+  apply Fiber.hom_ext
+  dsimp only [classifier.mapHom]
+  simp only [Fiber.fiberInclusion.map_comp, Fiber.fiberInclusion_homMk,
+    Category.assoc, Groupoid.inv_eq_inv, IsIso.hom_inv_id_assoc]
 
 @[simps]
 def classifier.map {X Y} (f : X ⟶ Y) : F.Fiber X ⥤ F.Fiber Y where
   obj := classifier.map.obj I f
-  map := classifier.map.map I f
+  map := classifier.mapHom I f
   map_id := classifier.map.map_id I f
   map_comp := classifier.map.map_comp I f
 
@@ -198,20 +259,20 @@ lemma classifier.map_id (X : Γ) : classifier.map I (𝟙 X) = 𝟙 (Grpd.of (F.
   · intro a b f
     simp
     ext
-    simp [map.map, liftIso_id, eqToHom_map]
+    simp [mapHom, liftIso_id, eqToHom_map]
 
 set_option backward.isDefEq.respectTransparency false in
-lemma classifier.map_comp {X Y Z: Γ} (f : X⟶ Y) (g : Y ⟶ Z):
+lemma classifier.map_comp {X Y Z : Γ} (f : X ⟶ Y) (g : Y ⟶ Z) :
  classifier.map I (f ≫ g) = classifier.map I f ⋙ classifier.map I g := by
   fapply Functor.ext
   · intro a
-    simp[map.obj, liftObj_comp]
+    simp [map.obj, liftObj_comp]
   · intro a b f
     simp
     ext
-    simp only [map.map, Fiber.fiberInclusion_homMk, Groupoid.inv_eq_inv, ← Category.assoc,
+    simp only [mapHom, Fiber.fiberInclusion_homMk, Groupoid.inv_eq_inv, ← Category.assoc,
       Functor.map_comp, eqToHom_map, ← heq_eq_eq, heq_comp_eqToHom_iff]
-    simp [liftIso_comp,← Category.assoc]
+    simp [liftIso_comp, ← Category.assoc]
 
 /-- Any split isofibration of groupoids is classified up to isomorphism
 as the (groupoidal) Grothendieck construction on the functor `classifier`. -/
@@ -228,58 +289,14 @@ lemma fiberInclusion_obj_classifier_map_obj {x y} (f : x ⟶ y) (p) :
 
 open CategoryTheory.Functor.Groupoidal
 
-def grothendieckClassifierIso.hom.obj (pair: ∫ I.classifier) : E := pair.fiber.1
-
-lemma grothendieckClassifierIso.hom.map_aux {X Y: Γ} (f: X ⟶ Y) (a: I.classifier.obj X) :
-    (I.classifier.map f).obj a = ⟨I.liftObj (X' := a.1) f a.2, obj_liftObj ..⟩ := by
-  rfl
-
-lemma grothendieckClassifierIso.hom.map_aux2
- (X: Γ) (a: I.classifier.obj X) : F.obj a.1 = X := by
-  simp[classifier] at a
-  simp[a.2]
-
-def grothendieckClassifierIso.hom.map {p1 p2: ∫ I.classifier} (h: p1 ⟶ p2) :
-    (p1.fiber.1 ⟶ p2.fiber.1) :=
-  I.liftIso h.base (hom.map_aux2 ..) ≫
-  (eqToHom (by simp[grothendieckClassifierIso.hom.map_aux] )) ≫ h.fiber.1
-
-def grothendieckClassifierIso.hom.map' {p1 p2: ∫ I.classifier} (h: p1 ⟶ p2) :
-    (p1.fiber.1 ⟶ p2.fiber.1) :=
-  I.liftIso h.base (hom.map_aux2 ..) ≫
-  (eqToHom (by simp[grothendieckClassifierIso.hom.map_aux,Fiber.fiberInclusion] )) ≫
-  Fiber.fiberInclusion.map h.fiber ≫ (eqToHom (by simp[Fiber.fiberInclusion] ))
-
-set_option backward.isDefEq.respectTransparency false in
-lemma grothendieckClassifierIso.hom.map_id (X : ∫ I.classifier) :
-    hom.map I (𝟙 X) = 𝟙 _ := by
-  change I.liftIso (Hom.base (𝟙 X)) (hom.map_aux2 ..) ≫
-     eqToHom (by simp [liftObj_id, Fiber.fiberInclusion]) ≫
-       Fiber.fiberInclusion.map (Hom.fiber (𝟙 X)) = 𝟙 _
-  simp only [Groupoidal.id_base, liftIso_id, Groupoidal.id_fiber]
-  rw [eqToHom_map]
-  simp
-
-set_option backward.isDefEq.respectTransparency false in
-lemma grothendieckClassifierIso.hom.map_comp {X Y Z: ∫ I.classifier} (f : X ⟶ Y) (g : Y ⟶ Z) :
-    hom.map' I (f ≫ g) = hom.map' I f ≫ hom.map' I g := by
-  simp [map', liftIso_comp, eqToHom_map, classifier, classifier.map.map]
-
 set_option backward.isDefEq.respectTransparency false in
 @[simps!]
-def grothendieckClassifierIso.hom.hom {X Y} (f : X ⟶ Y) :
+def grothendieckClassifierIso.homNatTrans {X Y} (f : X ⟶ Y) :
     Fiber.fiberInclusion ⟶ I.classifier.map f ⋙ Fiber.fiberInclusion where
   app _ := I.liftIso f ..
   naturality := by
-   intro a b g
-   simp[Fiber.fiberInclusion,classifier,classifier.map.map,Fiber.homMk]
-
-set_option backward.isDefEq.respectTransparency false in
-def grothendieckClassifierIso.hom : ∫ I.classifier ⥤ E :=
-  Groupoidal.functorFrom (fun x => Fiber.fiberInclusion)
-  (grothendieckClassifierIso.hom.hom I)
-  (by intro X; ext;simp[hom.hom,liftIso_id])
-  (by intro X Y Z f g; ext; simp[hom.hom,liftIso_comp])
+    intro a b g
+    simp [Fiber.fiberInclusion, classifier, classifier.mapHom, Fiber.homMk]
 
 def grothendieckClassifierIso.inv.fibMap {X Y}(f : X ⟶ Y) :
  ((F ⋙ I.classifier).map f).obj ⟨X,rfl⟩  ⟶ ⟨Y, rfl⟩  := by
@@ -289,15 +306,29 @@ def grothendieckClassifierIso.inv.fibMap {X Y}(f : X ⟶ Y) :
     fapply IsHomLift.of_fac
     · simp[ClovenIsofibration.obj_liftObj]
     · rfl
-    · simp[Functor.map_inv,ClovenIsofibration.map_liftIso']
+    · simp [Functor.map_inv, ClovenIsofibration.map_liftIso']
 
 set_option backward.isDefEq.respectTransparency false in
 lemma grothendieckClassifierIso.inv.fibMap_id (x : E) :
     inv.fibMap I (𝟙 x) = eqToHom (by simp) := by
   apply Fiber.hom_ext
-  simp only [comp_obj, comp_map, fibMap, Fiber.fiberInclusion_homMk, Category.comp_id]
-  rw![Functor.map_id,liftIso_id]
-  simp[inv_eqToHom,eqToHom_map]
+  simp only [comp_obj, comp_map, fibMap]
+  have h := I.liftIso_congr_heq (f := F.map (𝟙 x)) (g := 𝟙 (F.obj x)) rfl
+    (by rw [F.map_id]; simp) rfl
+  have hobj := I.liftObj_congr (f := F.map (𝟙 x)) (g := 𝟙 (F.obj x)) rfl
+    (by rw [F.map_id]; simp) rfl
+  have hinv := inv_heq hobj h
+  have hid := IsSplit.liftIso_id (I := I) (X := F.obj x) (X' := x) rfl
+  refine eq_of_heq ((heq_comp (by rw [hobj]) rfl rfl hinv HEq.rfl).trans ?_)
+  rw [show CategoryTheory.inv (I.liftIso (𝟙 (F.obj x)) rfl) =
+      CategoryTheory.inv (eqToHom (IsSplit.liftObj_id (I := I) (X := F.obj x) (X' := x) rfl).symm)
+    from congrArg (fun k => CategoryTheory.inv k) hid]
+  rw [inv_eqToHom, Category.comp_id]
+  have hf : ∀ {u v : F.Fiber (F.obj x)} (huv : u = v),
+      Fiber.fiberInclusion.map (eqToHom huv) = eqToHom (congrArg Fiber.fiberInclusion.obj huv) := by
+    rintro _ _ rfl; simp
+  rw [hf]
+  exact (eqToHom_heq_id_cod _ _ _).trans (eqToHom_heq_id_cod _ _ _).symm
 
 set_option backward.isDefEq.respectTransparency false in
 lemma grothendieckClassifierIso.inv.fibMap_comp {x y z : E} (f : x ⟶ y) (g : y ⟶ z) :
@@ -306,8 +337,25 @@ lemma grothendieckClassifierIso.inv.fibMap_comp {x y z : E} (f : x ⟶ y) (g : y
     (I.classifier.map (F.map g)).map (inv.fibMap I f) ≫ inv.fibMap I g := by
   simp only [comp_obj, comp_map, fibMap]
   apply Fiber.hom_ext
-  rw! [Functor.map_comp]
-  simp [liftIso_comp, eqToHom_map,classifier,classifier.map.map]
+  have h := I.liftIso_congr_heq (f := F.map (f ≫ g)) (g := F.map f ≫ F.map g) rfl
+    (by rw [F.map_comp]; simp) rfl
+  have hobj := I.liftObj_congr (f := F.map (f ≫ g)) (g := F.map f ≫ F.map g) rfl
+    (by rw [F.map_comp]; simp) rfl
+  have hinv := inv_heq hobj h
+  simp only [Fiber.fiberInclusion_homMk]
+  refine eq_of_heq ((heq_comp (by rw [hobj]) rfl rfl hinv HEq.rfl).trans ?_)
+  have hc := IsSplit.liftIso_comp (I := I) (F.map f) (F.map g) (X' := x) rfl rfl
+  have hinv_eq : CategoryTheory.inv (I.liftIso (F.map f ≫ F.map g) rfl) =
+      CategoryTheory.inv (I.liftIso (F.map f) rfl ≫ eqToHom rfl ≫
+        I.liftIso (F.map g) (I.obj_liftObj (F.map f) rfl) ≫
+        eqToHom (IsSplit.liftObj_comp (I := I) (F.map f) (F.map g) (X' := x) rfl rfl).symm) := by
+    congr 1
+  rw [hinv_eq]
+  simp only [Fiber.fiberInclusion.map_comp, eqToHom_map, classifier, classifier.map,
+    classifier.mapHom, Fiber.fiberInclusion_homMk, IsIso.inv_comp,
+    inv_eqToHom, Category.assoc, IsIso.hom_inv_id_assoc, Groupoid.inv_eq_inv,
+    eqToHom_comp_heq_iff, heq_eqToHom_comp_iff]
+  exact heq_comp rfl rfl rfl HEq.rfl (eqToHom_comp_heq _ _)
 
 set_option backward.isDefEq.respectTransparency false in
 lemma ι_classifier_comp_forget {x} : ι I.classifier x ⋙ Groupoidal.forget =
@@ -323,16 +371,17 @@ lemma liftObj_map_fiberInclusion_map {S} {X Y : Fiber F S} {X' : E} (f : X ⟶ Y
     [IsIso (F.map (Fiber.fiberInclusion.map f))] {hX' : X' = Fiber.fiberInclusion.obj X} :
     I.liftObj (F.map (Fiber.fiberInclusion.map f)) (X' := X') (by simp [hX'])
     = Fiber.fiberInclusion.obj X := by
-  rw! [Fiber.functor_map_fiberInclusion_map, liftObj_eqToHom, hX']
-  rfl
+  rw [I.liftObj_congr rfl (by simpa using Fiber.functor_map_fiberInclusion_map f),
+    liftObj_eqToHom, hX']
 
 @[simp]
 lemma liftIso_map_fiberInclusion_map {S} {X Y : Fiber F S} {X' : E} (f : X ⟶ Y)
     [IsIso (F.map (Fiber.fiberInclusion.map f))] {hX' : X' = Fiber.fiberInclusion.obj X} :
     I.liftIso (F.map (Fiber.fiberInclusion.map f)) (X' := X') (by simp [hX'])
     = eqToHom (by simp [hX']) := by
-  rw! [Fiber.functor_map_fiberInclusion_map, liftIso_eqToHom]
-  rfl
+  rw [I.liftIso_congr rfl (by simpa using Fiber.functor_map_fiberInclusion_map f),
+    liftIso_eqToHom]
+  simp [hX']
 
 set_option backward.isDefEq.respectTransparency false in
 open grothendieckClassifierIso in
@@ -341,7 +390,7 @@ This means that the (groupoidal) Grothendieck construction on `I.classifier` is 
 `E` over `Γ`. This isomorphism is called `grothendieckClassifierIso`. -/
 def grothendieckClassifierIso : ∫ I.classifier ≅≅ E :=
   Groupoidal.functorIsoFrom (fun x => Fiber.fiberInclusion)
-  (hom.hom I) (by intro X; ext; simp [liftIso_id])
+  (homNatTrans I) (by intro X; ext; simp [liftIso_id])
   (by intro X Y Z f g; ext; simp [liftIso_comp])
   F (fun x => ⟨x, rfl⟩) (inv.fibMap I) (inv.fibMap_id I) (inv.fibMap_comp I)
   (by simp [ι_classifier_comp_forget])
@@ -369,16 +418,22 @@ def grothendieckClassifierIso : ∫ I.classifier ≅≅ E :=
     apply Fiber.hom_hext
     any_goals apply Fiber.hext
     any_goals simp
-    · rw! [map_liftIso', liftObj_comp _ _ _ rfl, liftObj_comp _ _ _ rfl]
-      simp [liftObj_eqToHom]
-    · simp only [hom.hom]
-      rw! (castMode := .all) [map_liftIso', liftIso_comp _ _ _ rfl, liftIso_comp _ _ _ rfl]
-      simp only [liftIso_eqToHom, eqToHom_refl, eqToHom_trans, Category.id_comp, Category.assoc,
-        IsIso.inv_comp, inv_eqToHom, eqToHom_comp_liftIso, IsIso.inv_hom_id_assoc]
-      rw! [eqToHom_heq_id_cod]
-      apply eqToHom_heq_id
-      rw [liftObj_comp _ _ _ rfl, liftObj_comp _ _ _ rfl]
-      simp)
+    · rw [I.liftObj_congr rfl (by simpa using I.map_liftIso' f p.2) rfl]
+      simp [liftObj_eqToHom_comp, liftObj_comp_eqToHom]
+    · simp only [homNatTrans]
+      have hheq := I.liftIso_congr_heq (f := F.map (I.liftIso f p.2))
+        (g := eqToHom p.2 ≫ f ≫ eqToHom (I.obj_liftObj f p.2).symm) rfl
+        (by simpa using I.map_liftIso' f p.2) rfl
+      have hobj := I.liftObj_congr (f := F.map (I.liftIso f p.2))
+        (g := eqToHom p.2 ≫ f ≫ eqToHom (I.obj_liftObj f p.2).symm) rfl
+        (by simpa using I.map_liftIso' f p.2) rfl
+      have hinv := inv_heq hobj hheq
+      have hmid : I.liftIso (eqToHom p.2 ≫ f ≫ eqToHom (I.obj_liftObj f p.2).symm) rfl =
+          I.liftIso f p.2 ≫ eqToHom (by simp [liftObj_eqToHom_comp, liftObj_comp_eqToHom]) := by
+        simp [liftIso_eqToHom_left, liftIso_eqToHom_right]
+      exact (heq_comp (by rw [hobj]) rfl rfl hinv HEq.rfl).trans (by
+        simp [hmid, IsIso.inv_comp, Category.assoc]
+        exact eqToHom_heq_id_cod _ _ _))
 
 lemma grothendieckClassifierIso.inv_comp_forget :
     (grothendieckClassifierIso I).inv ⋙ Groupoidal.forget = F :=
@@ -398,10 +453,10 @@ def iso {A : Type u} [Category.{v} A] {B : Type u₁} [Category.{v₁} B] (F : A
   liftIso {b0 b1} f hf x hF := eqToHom (by simp [← hF, ← Functor.comp_obj]) ≫ F.inv.map f
   isHomLift f hf x hF := IsHomLift.of_fac' _ _ _ hF (by simp [← Functor.comp_obj])
     (by
-      simp only [map_comp, eqToHom_map, ← comp_map]
-      rw! (castMode := .all) [F.inv_hom_id];
-      simp [← heq_eq_eq]
-      rfl)
+      have h := Functor.congr_hom F.inv_hom_id f
+      dsimp only [Functor.comp_map, Functor.id_map] at h
+      simp only [map_comp, eqToHom_map, h, Category.assoc, eqToHom_trans_assoc, eqToHom_trans,
+        eqToHom_refl, Category.comp_id])
   liftIso_IsIso := by
    intro X Y f i X' hX'
    apply IsIso.comp_isIso
@@ -440,7 +495,7 @@ lemma forget.isHomLift {X Y: C} (f : X ⟶ Y) {X' : F.Groupoidal}
   apply IsHomLift.of_fac' (ha := hX') (hb := by simp[liftObj])
   simp[liftIso]
 
-def toTransport_IsIso (x : F.Groupoidal) {c : C} (t : x.base ⟶ c) :
+theorem toTransport_IsIso (x : F.Groupoidal) {c : C} (t : x.base ⟶ c) :
     IsIso (Groupoidal.toTransport x t) :=
   inferInstance
 
@@ -456,34 +511,34 @@ instance {X Y: C} (f : X ⟶ Y) [IsIso f] {X' : F.Groupoidal}
     (hX': Groupoidal.forget.obj X' = X) : IsIso (forget.liftIso f hX') := by
   apply toTransport_IsIso
 
-def forget.liftObj_id {X: C} {X' : F.Groupoidal} (hX': Groupoidal.forget.obj X' = X) :
+theorem forget.liftObj_id {X : C} {X' : F.Groupoidal} (hX' : Groupoidal.forget.obj X' = X) :
     forget.liftObj (𝟙 X) hX' = X' := by
   simp [liftObj, Groupoidal.transport_eqToHom]
 
-set_option backward.isDefEq.respectTransparency false in
-def forget.liftIso_id {X: C} {X' : F.Groupoidal} (hX': Groupoidal.forget.obj X' = X) :
+theorem forget.liftIso_id {X : C} {X' : F.Groupoidal} (hX' : Groupoidal.forget.obj X' = X) :
     forget.liftIso (𝟙 X) hX' = eqToHom (by simp [forget.liftObj_id]) := by
-  dsimp [liftIso]
-  rw! (castMode :=.all)[Category.comp_id]
-  simp only [Groupoidal.toTransport_eqToHom, ← heq_eq_eq, eqRec_heq_iff]
-  congr!
+  subst hX'
+  have h : ∀ (u : X'.base ⟶ X'.base) (hu : u = 𝟙 X'.base),
+      Grothendieck.toTransport X' u =
+      eqToHom (by subst hu; exact Groupoidal.transport_id.symm) := by
+    rintro _ rfl; exact Groupoidal.toTransport_id
+  exact h _ (by
+    change eqToHom rfl ≫ 𝟙 X'.base = 𝟙 X'.base
+    simp)
 
 set_option backward.isDefEq.respectTransparency false in
 lemma forget.liftObj_comp {X Y Z: C} (f : X ⟶ Y) (g : Y ⟶ Z)
     {X' : F.Groupoidal} (hX' : X'.base = X)
     {Y' : F.Groupoidal} (hY' : forget.liftObj f hX' = Y') :
     forget.liftObj (f ≫ g) hX' = forget.liftObj g (liftObj_comp_aux (forget F) f hX' Y' hY') := by
-  simp only [liftObj,Groupoidal.transport_comp]
-  simp only [Groupoidal.transport, Grothendieck.transport, comp_obj, comp_map]
-  fapply Grothendieck.ext
-  · simp
-  simp only [Grpd.forgetToCat, Cat.of_α, id_eq, comp_obj, eqToHom_refl, comp_map, map_id,
-    Grpd.id_eq_id, id_obj]
-  congr!
-  simp only [← comp_obj,← Grpd.comp_eq_comp,← Functor.map_comp]
-  rw! [eqToHom_map]
-  subst hY'
-  simp [liftObj,Groupoidal.transport]
+  subst hX' hY'
+  dsimp [liftObj]
+  simp only [Category.id_comp]
+  have h1 : ∀ (u : X'.base ⟶ Y) (hu : u = f),
+      (X'.transport u).transport g = (X'.transport f).transport g := by
+    rintro _ rfl; rfl
+  rw [h1 (𝟙 X'.base ≫ f) (Category.id_comp f)]
+  exact Groupoidal.transport_comp X' f g
 
 set_option backward.isDefEq.respectTransparency false in
 lemma forget.liftIso_comp {X Y Z: C} (f : X ⟶ Y) (g : Y ⟶ Z) {X' : F.Groupoidal}
@@ -535,17 +590,17 @@ def comp.liftIso {X Y: C} (f: X ⟶ Y) [IsIso f] {X': A} (hX': (F ⋙ G).obj X' 
   let f1 := IG.liftIso (X' := F.obj X') f (by simp at hX'; assumption)
   IF.liftIso (X' := X') f1 rfl
 
-set_option backward.isDefEq.respectTransparency false in
-lemma comp.isHomLift {X Y: C} (f: X ⟶ Y) [IsIso f] {X': A} (hX': (F ⋙ G).obj X' = X) :
+lemma comp.isHomLift {X Y : C} (f : X ⟶ Y) [IsIso f] {X' : A} (hX' : (F ⋙ G).obj X' = X) :
     (F ⋙ G).IsHomLift f (comp.liftIso IF IG f hX') := by
-  apply IsHomLift.of_fac
-  · let e := ClovenIsofibration.map_liftIso' (F := F)
-    simp only [comp_obj, liftIso, comp_map, e, eqToHom_refl, Category.id_comp, map_comp,
-      map_liftIso', eqToHom_map, Category.assoc, eqToHom_trans, eqToHom_trans_assoc]
-    rw![liftObj]
-    simp
-  · assumption
-  · simp [liftObj,ClovenIsofibration.obj_liftObj]
+  have hb : (F ⋙ G).obj (liftObj IF IG f hX') = Y := by
+    dsimp [liftObj]; rw [IF.obj_liftObj, IG.obj_liftObj]
+  apply IsHomLift.of_fac (ha := hX') (hb := hb)
+  let e := ClovenIsofibration.map_liftIso' (F := F)
+  simp only [comp_obj, liftIso, comp_map, e, eqToHom_refl, Category.id_comp, map_comp,
+    map_liftIso', eqToHom_map, Category.assoc, eqToHom_trans, eqToHom_trans_assoc, liftObj]
+  have hcomp : ∀ {u : C} (hp : Y = u) (hq : u = Y), f ≫ eqToHom hp ≫ eqToHom hq = f := by
+    rintro _ rfl _; simp
+  exact (hcomp _ _).symm
 
 /-- `IsMultiplicative` 1/2 -/
 @[simps!]
@@ -570,20 +625,26 @@ lemma comp.liftObj_id {X: C} {X': A} (hX': (F ⋙ G).obj X' = X):
   simp [comp.liftObj,liftIso_id]
 
 lemma comp.liftIso_id {X : C} {X' : A} (hX' : (F ⋙ G).obj X' = X) :
-    comp.liftIso IF IG (𝟙 X) hX' = eqToHom (by simp[comp.liftObj_id]) := by
+    comp.liftIso IF IG (𝟙 X) hX' = eqToHom (by simp [comp.liftObj_id]) := by
   dsimp [comp.liftIso]
-  rw! (castMode := .all) [IsSplit.liftIso_id]
-  simp only [liftIso_eqToHom, ← heq_eq_eq, eqRec_heq_iff_heq]
-  apply eq_of_heq
-  apply (eqRec_heq_iff).2
-  apply HEq.trans (eqToHom_heq_id_dom _ _ _) (eqToHom_heq_id_dom _ _ _).symm
+  have hobj : IG.liftObj (𝟙 X) hX' = F.obj X' := IsSplit.liftObj_id (I := IG) hX'
+  have hG : IG.liftIso (𝟙 X) hX' = eqToHom hobj.symm := IsSplit.liftIso_id (I := IG) hX'
+  have h := IF.liftIso_congr_heq (f := IG.liftIso (𝟙 X) hX') (g := 𝟙 (F.obj X'))
+    hobj (by rw [hG]; simp) rfl
+  exact eq_of_heq (h.trans (by
+    rw [IsSplit.liftIso_id]
+    have hL : eqToHom (IsSplit.liftObj_id (I := IF) rfl).symm ≍ 𝟙 X' :=
+      eqToHom_heq_id_dom X' (IF.liftObj (𝟙 (F.obj X')) rfl) (IsSplit.liftObj_id rfl).symm
+    have hR : eqToHom (comp.liftObj_id IF IG hX').symm ≍ 𝟙 X' :=
+      eqToHom_heq_id_dom X' (comp.liftObj IF IG (𝟙 X) hX') (comp.liftObj_id IF IG hX').symm
+    exact hL.trans hR.symm))
 
 set_option backward.isDefEq.respectTransparency false in
 lemma comp.liftObj_comp {X Y Z : C} (f : X ⟶ Y) [IsIso f] (g : Y ⟶ Z) [IsIso g] {X' : A}
     (hX' : (F ⋙ G).obj X' = X) :
     comp.liftObj IF IG (f ≫ g) hX' =
     comp.liftObj (X' := comp.liftObj IF IG f hX') IF IG g
-    (by simp only[comp.obj_liftObj]) := by
+    (by simp only [comp.obj_liftObj]) := by
   simp only [liftObj, liftIso_comp, eqToHom_refl, Category.id_comp, IsSplit.liftObj_comp,
     liftObj_eqToHom]
   congr!
@@ -594,17 +655,39 @@ lemma comp.liftIso_comp {X Y Z : C} (f : X ⟶ Y) [IsIso f] (g : Y ⟶ Z) [IsIso
     (hX' : (F ⋙ G).obj X' = X) (Y' : A)
     (hY' : comp.liftObj IF IG f hX' = Y') :
     comp.liftIso IF IG (f ≫ g) hX' = comp.liftIso IF IG f hX' ≫ eqToHom hY' ≫
-    comp.liftIso IF IG g (by subst hY';simp[liftObj]) ≫
-    eqToHom (by subst hY'; simp[comp.liftObj_comp]) := by
+    comp.liftIso IF IG g (by subst hY'; simp [liftObj]) ≫
+    eqToHom (by subst hY'; simp [comp.liftObj_comp]) := by
   subst hY'
   simp only [liftObj, liftIso]
-  rw! [IsSplit.liftIso_comp (I := IG) f g hX' rfl, eqToHom_refl, Category.id_comp]
-  simp only [IsSplit.liftIso_comp, eqToHom_refl, liftIso_eqToHom, eqToHom_trans, Category.id_comp,
-    Category.assoc]
-  congr 1
-  simp only [← heq_eq_eq, heq_comp_eqToHom_iff, comp_eqToHom_heq_iff]
-  congr!
-  simp
+  have hG := IsSplit.liftIso_comp (I := IG) f g hX' rfl
+  have hobj := IsSplit.liftObj_comp (I := IG) f g hX' rfl
+  have h := IF.liftIso_congr_heq (f := IG.liftIso (f ≫ g) hX')
+    (g := IG.liftIso f hX' ≫ IG.liftIso g (IG.obj_liftObj f hX')) hobj (by rw [hG]; simp) rfl
+  have hcomp := IsSplit.liftIso_comp (I := IF) (f := IG.liftIso f hX')
+    (g := IG.liftIso g (IG.obj_liftObj f hX')) (X' := X')
+    (Y' := IF.liftObj (IG.liftIso f hX') rfl) (hX' := rfl) (hY' := rfl)
+  have h1 := IF.liftObj_congr (f := IG.liftIso (f ≫ g) hX')
+    (g := IG.liftIso f hX' ≫ IG.liftIso g (IG.obj_liftObj f hX')) hobj (by rw [hG]; simp) rfl
+  exact eq_of_heq (h.trans ((heq_of_eq hcomp).trans (by
+    simp only [eqToHom_refl, Category.id_comp]
+    refine heq_comp rfl rfl h1.symm HEq.rfl ?_
+    simp only [heq_comp_eqToHom_iff, comp_eqToHom_heq_iff]
+    have hlift : ∀ {X₁ X₂ : A} (_hx : X₁ = X₂)
+        {B₁ B₂ D₁ D₂ : B} (_hb : B₁ = B₂) (_hd : D₁ = D₂)
+        {u₁ : B₁ ⟶ D₁} [IsIso u₁] {u₂ : B₂ ⟶ D₂} [IsIso u₂]
+        (_hu : u₁ ≍ u₂) (h1' : F.obj X₁ = B₁) (h2' : F.obj X₂ = B₂),
+        IF.liftIso u₁ h1' ≍ IF.liftIso u₂ h2' := by
+      rintro _ _ rfl _ _ _ _ rfl rfl _ _ _ _ hu _ _
+      cases eq_of_heq hu; rfl
+    have hglift : ∀ {W₁ W₂ : B} (_hw : W₁ = W₂) (h1w : G.obj W₁ = Y) (h2w : G.obj W₂ = Y),
+        IG.liftIso g h1w ≍ IG.liftIso g h2w := by
+      rintro _ _ rfl _ _; rfl
+    apply hlift
+    · rfl
+    · exact (IF.obj_liftObj (IG.liftIso f hX') rfl).symm
+    · congr 1
+      exact (IF.obj_liftObj (IG.liftIso f hX') rfl).symm
+    · exact hglift (IF.obj_liftObj (IG.liftIso f hX') rfl).symm _ _)))
 
 instance : IsSplit (comp IF IG) where
   liftObj_id  := by
@@ -742,9 +825,10 @@ def pushforward.homEquivAux2 {D : Type u} [Groupoid.{u} D] (σ : D ⥤ A) :
       rw [Functor.assoc]⟩
   invFun N := ⟨N.1 ⋙ (strictifyClovenIsofibration IF IG).grothendieckClassifierIso.inv,
     by
-      dsimp [strictify]
-      erw [Functor.assoc, grothendieckClassifierIso.inv_comp_forget]
-      rw [← Functor.assoc, N.2, Functor.assoc, Iso.hom_inv_id', Functor.comp_id]⟩
+      rw [Functor.assoc,
+        show (strictifyClovenIsofibration IF IG).grothendieckClassifierIso.inv ⋙
+          Groupoidal.forget = strictify IF G from rfl,
+        strictify, ← Functor.assoc, N.2, Functor.assoc, Iso.hom_inv_id', Functor.comp_id]⟩
   left_inv := by
     simp only [Function.LeftInverse, Subtype.forall, Subtype.mk.injEq]
     intro a h

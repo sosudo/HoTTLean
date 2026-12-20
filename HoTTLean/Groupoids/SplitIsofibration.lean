@@ -36,24 +36,20 @@ def grothendieckClassifierIso : Grpd.of (∫ hF.splitIsofibration.classifier) �
   Grpd.mkIso (Functor.ClovenIsofibration.grothendieckClassifierIso hF.splitIsofibration)
 
 lemma grothendieckClassifierIso_inv_comp_forget :
-    hF.grothendieckClassifierIso.inv ⋙ homOf Functor.Groupoidal.forget = F := by
-  have : hF.splitIsofibration.IsSplit := hF.choose_spec
-  exact Functor.ClovenIsofibration.grothendieckClassifierIso.inv_comp_forget hF.splitIsofibration
+    hF.grothendieckClassifierIso.inv ⋙ homOf Functor.Groupoidal.forget = F :=
+  Functor.ClovenIsofibration.grothendieckClassifierIso.inv_comp_forget hF.splitIsofibration
 
 end SplitIsofibration
 
 instance instIsStableUnderBaseChangeSplitIsofibration :
     SplitIsofibration.{u, u}.IsStableUnderBaseChange where
   of_isPullback pb hG :=
-    have : hG.splitIsofibration.IsSplit := hG.choose_spec
     ⟨Functor.ClovenIsofibration.ofIsPullback _ _ _ _
       (Grpd.functorIsPullback pb) hG.splitIsofibration, inferInstance⟩
 
 instance instIsMultiplicativeSplitIsofibration : SplitIsofibration.IsMultiplicative where
   id_mem _ := ⟨Functor.ClovenIsofibration.id _, inferInstance⟩
   comp_mem _ _ hF hG :=
-    have : hF.splitIsofibration.IsSplit := hF.choose_spec
-    have : hG.splitIsofibration.IsSplit := hG.choose_spec
     ⟨Functor.ClovenIsofibration.comp hF.splitIsofibration hG.splitIsofibration, inferInstance⟩
 
 instance instRespectsIsoSplitIsofibration : SplitIsofibration.RespectsIso :=
@@ -85,8 +81,6 @@ defined as the Grothendieck construction applied to (unstructured) Pi-type const
 in the HoTTLean groupoid model. -/
 def pushforwardLeft {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibration F) {G : C ⟶ B}
     (hG : SplitIsofibration G) : Grpd :=
-  haveI : hF.splitIsofibration.IsSplit := hF.choose_spec
-  haveI : hG.splitIsofibration.IsSplit := hG.choose_spec
   Grpd.of <| Functor.ClovenIsofibration.pushforward hF.splitIsofibration hG.splitIsofibration
 
 /-- The morphism part (a functor) of the pushforward along `F`, of `G`.
@@ -112,9 +106,9 @@ lemma pullback_isPullback {B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibrat
   IsPullback.of_iso (IsPullback.of_hasPullback σ.hom F).flip (Iso.refl _)
     hF.grothendieckClassifierIso.symm (Iso.refl _) (Iso.refl _)
     (by simp only [Iso.refl_hom, Category.id_comp]; rfl)
-    (by erw [Category.comp_id])
-    (by erw [Category.comp_id])
-    (by erw [Category.comp_id])
+    (Category.comp_id _)
+    (Category.comp_id _)
+    (Category.comp_id _)
 
 lemma pre_classifier_isPullback {B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibration F)
     (σ : Over A) :
@@ -170,16 +164,14 @@ lemma grothendieckIsoPullback_comp_hom_comp_snd {B A : Grpd.{u, u}} {F : B ⟶ A
   have := (pre_classifier_isPullback hF σ).isoIsPullback_hom_fst _ _
     (pullback_isPullback hF σ)
   rw [← Category.assoc, Iso.comp_inv_eq] at this
-  erw [← Grpd.comp_eq_comp, this, Grpd.comp_eq_comp]
-  rfl
+  exact this
 
 open GroupoidModel.FunctorOperation.pi _root_.CategoryTheory.Functor in
+set_option backward.isDefEq.respectTransparency false in
 /-- The universal property of the pushforward, expressed as a (natural) bijection of hom sets. -/
 def pushforwardHomEquiv {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibration F) {G : C ⟶ B}
     (hG : SplitIsofibration G) (σ : Over A) :
     (σ ⟶ pushforward hF hG) ≃ ((Over.pullback F).obj σ ⟶ Over.mk G) :=
-  haveI : hF.splitIsofibration.IsSplit := hF.choose_spec
-  haveI : hG.splitIsofibration.IsSplit := hG.choose_spec
   calc (σ ⟶ pushforward hF hG)
   _ ≃ {M : σ.left ⥤ hF.splitIsofibration.pushforward hG.splitIsofibration //
       M ⋙ Functor.Groupoidal.forget = σ.hom} :=
@@ -192,30 +184,33 @@ def pushforwardHomEquiv {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibrat
   _ ≃ ((Over.pullback F).obj σ ⟶ Over.mk G) :=
     { toFun N := Over.homMk ((grothendieckIsoPullback hF σ).inv ≫ N.1) (by
         simp only [Over.pullback_obj_left, Over.mk_left, Over.mk_hom, Over.pullback_obj_hom]
-        erw [Grpd.comp_eq_comp, Grpd.comp_eq_comp, Functor.assoc, N.2]
-        exact (Iso.inv_comp_eq (α := grothendieckIsoPullback hF σ)).2 (by
-          erw [Grpd.comp_eq_comp]
-          exact (grothendieckIsoPullback_comp_hom_comp_snd hF σ).symm))
+        change (grothendieckIsoPullback hF σ).inv ⋙ N.1 ⋙ G = Limits.pullback.snd σ.hom F
+        rw [N.2]
+        exact (Iso.inv_comp_eq (α := grothendieckIsoPullback hF σ)).2
+          (grothendieckIsoPullback_comp_hom_comp_snd hF σ).symm)
       invFun N := ⟨(grothendieckIsoPullback hF σ).hom ⋙ N.left, by
-        have e := N.w
-        simp only [Over.pullback_obj_left, Over.mk_left, Over.mk_hom, Over.pullback_obj_hom,
-          Grpd.comp_eq_comp] at e
-        erw [Functor.assoc, e, grothendieckIsoPullback_comp_hom_comp_snd]
+        have e : N.left ⋙ G = Limits.pullback.snd σ.hom F := N.w
+        change ((grothendieckIsoPullback hF σ).hom ⋙ N.left) ⋙ G = _
+        rw [Functor.assoc, e, grothendieckIsoPullback_comp_hom_comp_snd]
         rfl⟩
       left_inv a := by
         ext
-        change ((grothendieckIsoPullback hF σ).hom ⋙
-          (grothendieckIsoPullback hF σ).inv ⋙ a.1) = a.1
-        erw [← Functor.assoc, ← Grpd.comp_eq_comp (f := (grothendieckIsoPullback hF σ).hom),
-          Iso.hom_inv_id, Grpd.id_eq_id, Functor.id_comp]
+        have h : (grothendieckIsoPullback hF σ).hom ⋙
+            (grothendieckIsoPullback hF σ).inv = 𝟭 _ :=
+          (grothendieckIsoPullback hF σ).hom_inv_id
+        change (grothendieckIsoPullback hF σ).hom ⋙
+          (grothendieckIsoPullback hF σ).inv ⋙ a.1 = a.1
+        rw [← Functor.assoc, h, Functor.id_comp]
       right_inv a := by
         ext
-        change ((grothendieckIsoPullback hF σ).inv ⋙
-          (grothendieckIsoPullback hF σ).hom ⋙ a.left) = a.left
-        rw [← Functor.assoc]
-        erw [← Grpd.comp_eq_comp (f := (grothendieckIsoPullback hF σ).inv), Iso.inv_hom_id,
-          Grpd.id_eq_id, Functor.id_comp] }
+        have h : (grothendieckIsoPullback hF σ).inv ⋙
+            (grothendieckIsoPullback hF σ).hom = 𝟭 _ :=
+          (grothendieckIsoPullback hF σ).inv_hom_id
+        change (grothendieckIsoPullback hF σ).inv ⋙
+          (grothendieckIsoPullback hF σ).hom ⋙ a.left = a.left
+        rw [← Functor.assoc, h, Functor.id_comp] }
 
+set_option backward.isDefEq.respectTransparency false in
 lemma pushforwardHomEquiv_left {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibration F)
     {G : C ⟶ B} (hG : SplitIsofibration G) {X : Over A} (g : X ⟶ pushforward hF hG) :
     ((pushforwardHomEquiv hF hG X) g).left =
@@ -225,20 +220,25 @@ lemma pushforwardHomEquiv_left {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIs
           hF.splitIsofibration hG.splitIsofibration).classifier g.left g.w ⋙
       (pushforward.strictifyClovenIsofibration hF.splitIsofibration
         hG.splitIsofibration).grothendieckClassifierIso.hom := by
-  have : hF.splitIsofibration.IsSplit := hF.choose_spec
-  have : hG.splitIsofibration.IsSplit := hG.choose_spec
   simp only [pushforwardHomEquiv, Trans.trans, Equiv.trans_apply, Equiv.coe_fn_mk,
     Over.homMk_left]
-  erw [Grpd.comp_eq_comp, pushforward.homEquiv_apply_coe]
-  rfl
+  change (grothendieckIsoPullback hF X).inv ⋙
+    ((pushforward.homEquiv hF.splitIsofibration hG.splitIsofibration X.hom) ⟨g.left, g.w⟩).1 = _
+  rw [pushforward.homEquiv_apply_coe]
 
+private lemma map_eqToHom_comp_pre {D C E : Type*} [Category D] [Category C] [Category E]
+    (F : C ⥤ Grpd) (G : D ⥤ C) (H : E ⥤ D) (K : E ⥤ C) (e : H ⋙ G = K) :
+    map (eqToHom (by rw [← e, Functor.assoc])) ⋙ pre (G ⋙ F) H ⋙ pre F G =
+    pre F K := by
+  subst e
+  simp [← pre_comp, map_id_eq]
+
+set_option backward.isDefEq.respectTransparency false in
 lemma pushforwardHomEquiv_comp {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibration F)
     {G : C ⟶ B} (hG : SplitIsofibration G) {X X' : Over A} (f : X ⟶ X')
     (g : X' ⟶ pushforward hF hG) :
     (pushforwardHomEquiv hF hG X) (f ≫ g) =
     (Over.pullback F).map f ≫ (pushforwardHomEquiv hF hG X') g := by
-  have : hF.splitIsofibration.IsSplit := hF.choose_spec
-  have : hG.splitIsofibration.IsSplit := hG.choose_spec
   ext
   simp only [Over.pullback_obj_left, Over.mk_left, pushforwardHomEquiv_left, Over.comp_left,
     Grpd.comp_eq_comp]
@@ -258,10 +258,11 @@ lemma pushforwardHomEquiv_comp {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIs
             map (eqToHom (by rw [← Functor.assoc, e1]))) ⋙
           pre (X'.hom ⋙ hF.splitIsofibration.classifier) f.left := by
       simp only [Over.pullback_map_left]
-      erw [CategoryTheory.Iso.comp_inv_eq (α := grothendieckIsoPullback hF X')]
+      rw [CategoryTheory.Iso.comp_inv_eq (α := grothendieckIsoPullback hF X')]
       apply Limits.pullback.hom_ext
-      · erw [Limits.pullback.lift_fst, Category.assoc, Grpd.comp_eq_comp, Grpd.comp_eq_comp,
-          Grpd.comp_eq_comp, grothendieckIsoPullback_comp_hom_comp_fst]
+      · rw [Limits.pullback.lift_fst, Category.assoc]
+        simp only [Grpd.comp_eq_comp]
+        rw [Functor.assoc, Functor.assoc, grothendieckIsoPullback_comp_hom_comp_fst]
         have h_eq : X.hom ⋙ hF.splitIsofibration.classifier =
             f.left ⋙ X'.hom ⋙ hF.splitIsofibration.classifier := by
           rw [← Functor.assoc, e1]
@@ -278,27 +279,23 @@ lemma pushforwardHomEquiv_comp {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIs
           ((congrArg ((grothendieckIsoPullback hF X).inv ⋙ ·) hf₂).trans hf₃)).symm).trans
           (congrArg (((grothendieckIsoPullback hF X).inv ⋙
             map (eqToHom h_eq)) ⋙ ·) hf₁).symm
-      · erw [Limits.pullback.lift_snd, Category.assoc, Grpd.comp_eq_comp, Grpd.comp_eq_comp,
-          grothendieckIsoPullback_comp_hom_comp_snd]
+      · rw [Limits.pullback.lift_snd, Category.assoc]
+        simp only [Grpd.comp_eq_comp]
+        rw [Functor.assoc, Functor.assoc, grothendieckIsoPullback_comp_hom_comp_snd]
         have hsnd' : (grothendieckIsoPullback hF X).inv ⋙
             (pre hF.splitIsofibration.classifier X.hom ⋙ hF.grothendieckClassifierIso.hom) =
             Limits.pullback.snd X.hom F := by
-          erw [← grothendieckIsoPullback_comp_hom_comp_snd hF X, ← Functor.assoc,
-            ← Grpd.comp_eq_comp (f := (grothendieckIsoPullback hF X).inv), Iso.inv_hom_id,
-            Grpd.id_eq_id, Functor.id_comp]
-        have hpre : map (eqToHom (by rw [← Functor.assoc, e1])) ⋙
-            (pre (X'.hom ⋙ hF.splitIsofibration.classifier) f.left ⋙
-              pre hF.splitIsofibration.classifier X'.hom) =
-            pre hF.splitIsofibration.classifier X.hom := by
-          erw [← pre_comp]
-          simp only [← eqToHom_eq_homOf_map, ← heq_eq_eq]
-          rw! [← e1]
-          simp
+          have hinv : (grothendieckIsoPullback hF X).inv ⋙
+              (grothendieckIsoPullback hF X).hom = 𝟭 _ :=
+            (grothendieckIsoPullback hF X).inv_hom_id
+          rw [← grothendieckIsoPullback_comp_hom_comp_snd hF X, ← Functor.assoc,
+            hinv, Functor.id_comp]
+        have hpre := map_eqToHom_comp_pre hF.splitIsofibration.classifier X'.hom f.left X.hom e1
         exact ((congrArg
           ((grothendieckIsoPullback hF X).inv ⋙ · ⋙ hF.grothendieckClassifierIso.hom)
           hpre).trans hsnd').symm
     exact ((Grpd.comp_eq_comp _ _).symm.trans hsq_hom).symm
-  erw [heq_fun]
+  rw [heq_fun]
   have congr_left :
       ∀ (G₁ : ∫ X'.hom ⋙ hF.splitIsofibration.classifier ⥤
           ∫ (pushforward.strictifyClovenIsofibration
@@ -344,8 +341,6 @@ def isoPushforwardOfIsPushforward {B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitI
 theorem splitIsofibration_pushforward {C B A : Grpd.{u, u}} {F : B ⟶ A} (hF : SplitIsofibration F)
     {G : C ⟶ B} (hG : SplitIsofibration G) :
     SplitIsofibration (pushforwardHom hF hG) :=
-  have : hF.splitIsofibration.IsSplit := hF.choose_spec
-  have : hG.splitIsofibration.IsSplit := hG.choose_spec
   have hsp : (Functor.ClovenIsofibration.forget
       (GroupoidModel.FunctorOperation.pi hF.splitIsofibration.classifier
         (pushforward.strictifyClovenIsofibration

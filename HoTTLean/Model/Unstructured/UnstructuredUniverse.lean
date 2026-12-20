@@ -13,7 +13,7 @@ open CategoryTheory Limits Opposite
 
 namespace Model
 
-/-- A natural model with support for dependent types (and nothing more).
+/-- An unstructured universe with support for dependent types (and nothing more).
 The data is a natural transformation with representable fibers,
 stored as a choice of representative for each fiber. -/
 structure UnstructuredUniverse (Ctx : Type u) [Category Ctx] where
@@ -36,7 +36,7 @@ theorem var_tp {Γ : Ctx} (A : Γ ⟶ M.Ty) : M.var A ≫ M.tp = (M.disp A) ≫ 
 
 /-! ## Pullback of representable natural transformation -/
 
-/-- Pull a natural model back along a type. -/
+/-- Pull an unstructured universe back along a type. -/
 protected def pullback {Γ : Ctx} (A : Γ ⟶ M.Ty) : UnstructuredUniverse Ctx where
   Tm := M.ext A
   Ty := Γ
@@ -50,7 +50,7 @@ protected def pullback {Γ : Ctx} (A : Γ ⟶ M.Ty) : UnstructuredUniverse Ctx w
 
 /--
   Given the pullback square on the right,
-  with a natural model structure on `tp : Tm ⟶ Ty`
+  with an unstructured universe structure on `tp : Tm ⟶ Ty`
   giving the outer pullback square.
 
   Γ.A -.-.- var -.-,-> E ------ toTm ------> Tm
@@ -61,7 +61,7 @@ protected def pullback {Γ : Ctx} (A : Γ ⟶ M.Ty) : UnstructuredUniverse Ctx w
    V                   V                      V
   Γ ------- A -------> U ------ toTy ------> Ty
 
-  construct a natural model structure on `π : E ⟶ U`,
+  construct an unstructured universe structure on `π : E ⟶ U`,
   by pullback pasting.
 -/
 def ofIsPullback {U E : Ctx} {π : E ⟶ U}
@@ -307,27 +307,75 @@ def mk' (Sig : ∀ {Γ} {A : Γ ⟶ U0.Ty}, (U0.ext A ⟶ U1.Ty) → (Γ ⟶ U2.
     simp only [← Category.assoc]
     rw [sec_apply_comp_var _ _ _ (by simp [assoc_disp])]
     simp
-  pair_fst_snd B s s_tp := by
-    simp only [← Category.assoc]
-    rw! [sec_apply_comp_var _ _ _ (by simp [← assoc_disp])]
-    rw [U1.substCons_apply_comp_var _ _ _ (by simp)]
-    simp
+  pair_fst_snd {Γ A} B s s_tp := by
+    have hdisp : (assoc B).inv ≫ U1.disp B ≫ U0.disp A = U2.disp (Sig B) := by
+      rw [← assoc_disp, Iso.inv_hom_id_assoc]
+    have ha : (((U2.sec (Sig B) s s_tp ≫ (assoc B).inv) ≫ U1.disp B) ≫ U0.var A) ≫
+        U0.tp = A := by
+      simp only [Category.assoc, var_tp]
+      rw [reassoc_of% hdisp, sec_disp_assoc]
+    have hb : ((U2.sec (Sig B) s s_tp ≫ (assoc B).inv) ≫ U1.var B) ≫ U1.tp =
+        U0.sec A (((U2.sec (Sig B) s s_tp ≫ (assoc B).inv) ≫ U1.disp B) ≫ U0.var A) ha ≫
+          B := by
+      have hsec :
+          U0.sec A (((U2.sec (Sig B) s s_tp ≫ (assoc B).inv) ≫ U1.disp B) ≫ U0.var A) ha =
+          (U2.sec (Sig B) s s_tp ≫ (assoc B).inv) ≫ U1.disp B := by
+        apply (U0.disp_pullback A).hom_ext
+        · simp
+        · simp [hdisp]
+      simp only [Category.assoc] at hsec ⊢
+      rw [var_tp, hsec]
+      simp only [Category.assoc]
+    suffices h : U1.substCons
+        (U0.sec A (((U2.sec (Sig B) s s_tp ≫ (assoc B).inv) ≫ U1.disp B) ≫ U0.var A) ha) B
+        ((U2.sec (Sig B) s s_tp ≫ (assoc B).inv) ≫ U1.var B) hb =
+        U2.sec (Sig B) s s_tp ≫ (assoc B).inv by
+      simp only [Category.assoc] at h ⊢
+      rw [h]
+      simp
+    apply (U1.disp_pullback B).hom_ext
+    · simp
+    · apply (U0.disp_pullback A).hom_ext
+      · simp
+      · simp [hdisp]
 
 variable (S : PolymorphicSigma U0 U1 U2)
+
+lemma fst_congr {Γ} {A A' : Γ ⟶ U0.Ty} {B : U0.ext A ⟶ U1.Ty} {B' : U0.ext A' ⟶ U1.Ty}
+    {s s' : Γ ⟶ U2.Tm} (hA : A = A') (hB : B = eqToHom (by rw [hA]) ≫ B') (hs : s = s')
+    (s_tp : s ≫ U2.tp = S.Sig B) (s'_tp : s' ≫ U2.tp = S.Sig B') :
+    S.fst B s s_tp = S.fst B' s' s'_tp := by
+  subst hA hs
+  simp only [eqToHom_refl, Category.id_comp] at hB
+  subst hB
+  rfl
+
+lemma snd_congr {Γ} {A A' : Γ ⟶ U0.Ty} {B : U0.ext A ⟶ U1.Ty} {B' : U0.ext A' ⟶ U1.Ty}
+    {s s' : Γ ⟶ U2.Tm} (hA : A = A') (hB : B = eqToHom (by rw [hA]) ≫ B') (hs : s = s')
+    (s_tp : s ≫ U2.tp = S.Sig B) (s'_tp : s' ≫ U2.tp = S.Sig B') :
+    S.snd B s s_tp = S.snd B' s' s'_tp := by
+  subst hA hs
+  simp only [eqToHom_refl, Category.id_comp] at hB
+  subst hB
+  rfl
 
 lemma fst_comp {Γ Δ} (σ : Δ ⟶ Γ) {A : Γ ⟶ U0.Ty} {σA} (eq) {B : U0.ext A ⟶ U1.Ty}
     (s : Γ ⟶ U2.Tm) (s_tp : s ≫ U2.tp = S.Sig B) :
     S.fst (U0.substWk σ A σA eq ≫ B) (σ ≫ s) (by simp [s_tp, S.Sig_comp]) =
     σ ≫ S.fst B s s_tp := by
-  rw! [(S.pair_fst_snd B s (by simp [s_tp])).symm, ← S.pair_comp, S.fst_pair, S.fst_pair]
-  rfl
+  have hs : σ ≫ s = S.pair (U0.substWk σ A σA eq ≫ B) (σ ≫ S.fst B s s_tp)
+      (by simp [eq]) (σ ≫ S.snd B s s_tp) (by simp [S.snd_tp, comp_sec_assoc, eq]) := by
+    rw [S.pair_comp (a_tp := by simp) (b_tp := by simp), S.pair_fst_snd]
+  exact (S.fst_congr rfl (by simp) hs _ _).trans (S.fst_pair ..)
 
 lemma snd_comp {Γ Δ} (σ : Δ ⟶ Γ) {A : Γ ⟶ U0.Ty} {σA} (eq) {B : U0.ext A ⟶ U1.Ty}
     (s : Γ ⟶ U2.Tm) (s_tp : s ≫ U2.tp = S.Sig B) :
     S.snd (U0.substWk σ A σA eq ≫ B) (σ ≫ s) (by simp [s_tp, S.Sig_comp]) =
     σ ≫ S.snd B s s_tp := by
-  rw! [(S.pair_fst_snd B s (by simp [s_tp])).symm, ← S.pair_comp, S.snd_pair, S.snd_pair]
-  rfl
+  have hs : σ ≫ s = S.pair (U0.substWk σ A σA eq ≫ B) (σ ≫ S.fst B s s_tp)
+      (by simp [eq]) (σ ≫ S.snd B s s_tp) (by simp [S.snd_tp, comp_sec_assoc, eq]) := by
+    rw [S.pair_comp (a_tp := by simp) (b_tp := by simp), S.pair_fst_snd]
+  exact (S.snd_congr rfl (by simp) hs _ _).trans (S.snd_pair ..)
 
 end PolymorphicSigma
 
@@ -359,14 +407,32 @@ attribute [simp] lam_tp unLam_tp unLam_lam lam_unLam
 
 variable {U0 U1 U2 : UnstructuredUniverse Ctx} (P : PolymorphicPi U0 U1 U2)
 
+lemma lam_congr {Γ} {A A' : Γ ⟶ U0.Ty} {B : U0.ext A ⟶ U1.Ty} {B' : U0.ext A' ⟶ U1.Ty}
+    {b : U0.ext A ⟶ U1.Tm} {b' : U0.ext A' ⟶ U1.Tm}
+    (hA : A = A') (hB : B = eqToHom (by rw [hA]) ≫ B') (hb : b = eqToHom (by rw [hA]) ≫ b')
+    (b_tp : b ≫ U1.tp = B) (b'_tp : b' ≫ U1.tp = B') :
+    P.lam B b b_tp = P.lam B' b' b'_tp := by
+  subst hA
+  simp only [eqToHom_refl, Category.id_comp] at hB hb
+  subst hB hb
+  rfl
+
+lemma unLam_congr {Γ} {A : Γ ⟶ U0.Ty} {B : U0.ext A ⟶ U1.Ty} {f f' : Γ ⟶ U2.Tm}
+    (hf : f = f') (f_tp : f ≫ U2.tp = P.Pi B) (f'_tp : f' ≫ U2.tp = P.Pi B) :
+    P.unLam B f f_tp = P.unLam B f' f'_tp := by
+  subst hf
+  rfl
+
 lemma unLam_comp {Γ Δ} (σ : Δ ⟶ Γ) {A : Γ ⟶ U0.Ty} {σA} (eq) {B : U0.ext A ⟶ U1.Ty}
     (f : Γ ⟶ U2.Tm) (f_tp : f ≫ U2.tp = P.Pi B) :
     P.unLam (U0.substWk σ A σA eq ≫ B) (σ ≫ f) (by simp [f_tp, P.Pi_comp]) =
     U0.substWk σ A σA eq ≫ P.unLam B f f_tp := by
-  rw [← P.unLam_lam (U0.substWk σ A σA eq ≫ B) (U0.substWk σ A σA eq ≫ P.unLam B f f_tp)]
-  . rw! [P.lam_comp σ eq B, P.lam_unLam]
-    rfl
-  . rw [Category.assoc, P.unLam_tp]
+  have hb : (U0.substWk σ A σA eq ≫ P.unLam B f f_tp) ≫ U1.tp = U0.substWk σ A σA eq ≫ B := by
+    rw [Category.assoc, P.unLam_tp]
+  have hf : σ ≫ f = P.lam (U0.substWk σ A σA eq ≫ B)
+      (U0.substWk σ A σA eq ≫ P.unLam B f f_tp) hb := by
+    rw [P.lam_comp σ eq B _ (P.unLam_tp ..), P.lam_unLam]
+  exact (P.unLam_congr hf _ _).trans (P.unLam_lam ..)
 
 /--
 ```
@@ -550,7 +616,6 @@ variable {i} {U2 : UnstructuredUniverse Ctx} (e : PolymorphicIdElim i U2)
   (M : U1.ext I ⟶ U2.Ty)
   (r : Γ ⟶ U2.Tm)
   (r_tp : r ≫ U2.tp =
-    -- TODO: by>
     U1.substCons (U0.sec A a a_tp) I (i.refl a a_tp) (by simp [I_eq, ← Id_comp]) ≫ M)
   (b : Γ ⟶ U0.Tm) (b_tp : b ≫ U0.tp = A)
   (h : Γ ⟶ U1.Tm) (h_tp : h ≫ U1.tp = i.Id a b a_tp b_tp)
@@ -559,8 +624,8 @@ def idRec : Γ ⟶ U2.Tm :=
   i.motiveInst a a_tp b b_tp h h_tp ≫
   e.jElim a a_tp (eqToHom (by simp [I_eq]) ≫ M) r
     (by
-      rw [r_tp]; congr 1 <;> simp [I_eq]
-      . rw! [I_eq]; rfl)
+      cases I_eq
+      simpa [motiveInst, sec] using r_tp)
 
 theorem idRec_comp (σA) (σA_eq : σ ≫ A = σA)
     (σI) (σI_eq : U0.substWk σ A σA σA_eq ≫ I = σI) :
@@ -589,10 +654,8 @@ theorem idRec_comp (σA) (σA_eq : σ ≫ A = σA)
 theorem idRec_tp :
     e.idRec a a_tp I I_eq M r r_tp b b_tp h h_tp ≫ U2.tp =
       U1.substCons (U0.sec A b b_tp) I h (by simp [h_tp, I_eq, ← Id_comp]) ≫ M := by
-  simp only [idRec, Category.assoc, jElim_tp]
-  rw! (castMode := .all) [I_eq]
-  simp only [← Category.assoc]; congr 1
-  simp [motiveInst, sec]
+  cases I_eq
+  simp only [idRec, Category.assoc, jElim_tp, eqToHom_refl, Category.id_comp, motiveInst, sec]
 
 @[simp]
 theorem idRec_refl :

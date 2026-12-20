@@ -75,6 +75,57 @@ abbrev ttm {x y : Γ} (f : x ⟶ y) : tt x ⟶ tt y := ⟨𝟙 _, f⟩
 abbrev ft (x : Γ) : ff x ⟶ tt x := ⟨⟨⟨⟩⟩, 𝟙 x⟩
 abbrev tf (x : Γ) : tt x ⟶ ff x := ⟨⟨⟨⟩⟩, 𝟙 x⟩
 
+private lemma ffm_comp_ft {x y : Γ} (f : ff x ⟶ tt y) : f = ffm f.2 ≫ ft y := by
+  ext
+  · rfl
+  · simp
+
+private lemma tf_comp_ffm {x y : Γ} (f : tt x ⟶ ff y) : f = tf x ≫ ffm f.2 := by
+  ext
+  · rfl
+  · simp
+
+private lemma ft_comp_tf (x : Γ) : ft x ≫ tf x = 𝟙 (ff x) := by
+  ext
+  · rfl
+  · simp
+
+private lemma ft_comp_eq_ffm_ft {x y : Γ} (f : tt x ⟶ tt y) : ft x ≫ f = ffm f.2 ≫ ft y := by
+  ext
+  · rfl
+  · simp
+
+private lemma tf_comp_ffm_ft {x y : Γ} (f : tt x ⟶ tt y) :
+    f = tf x ≫ ffm f.2 ≫ ft y := by
+  ext
+  · rfl
+  · simp
+
+private lemma prod_map_ffm {x y : Δ} (f : ff x ⟶ ff y) :
+    (Functor.prod (𝟭 Grpd.Interval) σ).map f = ffm (σ.map f.2) := by
+  ext
+  · rfl
+  · rfl
+
+private lemma prod_map_ft_eq {x y : Δ} (f : ff x ⟶ tt y) :
+    (Functor.prod (𝟭 Grpd.Interval) σ).map f = ffm (σ.map f.2) ≫ ft (σ.obj y) := by
+  ext
+  · rfl
+  · simp
+
+private lemma prod_map_tf_eq {x y : Δ} (f : tt x ⟶ ff y) :
+    (Functor.prod (𝟭 Grpd.Interval) σ).map f = tf (σ.obj x) ≫ ffm (σ.map f.2) := by
+  ext
+  · rfl
+  · simp
+
+private lemma prod_map_tt_eq {x y : Δ} (f : tt x ⟶ tt y) :
+    (Functor.prod (𝟭 Grpd.Interval) σ).map f =
+    tf (σ.obj x) ≫ ffm (σ.map f.2) ≫ ft (σ.obj y) := by
+  ext
+  · rfl
+  · simp
+
 abbrev path0 : Γ ⥤ PGrpd := sectR ⟨⟨.false⟩⟩ _ ⋙ p
 
 abbrev path1 : Γ ⥤ PGrpd := sectR ⟨⟨.true⟩⟩ _ ⋙ p
@@ -129,7 +180,7 @@ lemma IdMap_path {x y} (f : x ⟶ y) :
   simp only [Functor.comp_obj, snd_obj, prod_comp, Functor.comp_map, snd_map, Grpd.map_id_map,
     Category.assoc, eqToHom_trans_assoc, ← heq_eq_eq, heq_eqToHom_comp_iff,
     eqToHom_comp_heq_iff] at h1
-  simp only [PGrpd.mapFiber'_naturality p_tp (sectR ⟨⟨.false⟩⟩ _), sectR_obj, sectR_map,
+  simp only [PGrpd.mapFiber'_naturality p_tp (sectR ⟨⟨.false⟩⟩ _),
     Functor.map_comp, eqToHom_map, PGrpd.mapFiber'_naturality p_tp (sectR ⟨⟨.true⟩⟩ _),
     Category.assoc, IsIso.inv_comp_eq]
   simp only [pathFibObj_as, Functor.map_comp, eqToHom_map, Category.assoc]
@@ -439,10 +490,11 @@ lemma inv_mapFiber_tf_heq (y : Γ) :
   rw [PGrpd.mapFiber_inv]
   apply HEq.trans _ (eqToHom_comp_heq ..).symm
   rw! [PGrpd.inv_mapFiber_heq]
-  simp only [Grpd.forgetToCat, Functor.Grothendieck.forget_obj, Functor.comp_obj, Functor.comp_map,
-    Functor.Grothendieck.forget_map, Cat.of_α, id_eq, cast_heq_iff_heq]
-  dsimp only [PGrpd.forgetToGrpd, Functor.Grothendieck.forget]
-  rw! [map_tf_base p_tp, Grpd.eqToHom_hom]
+  simp only [Grpd.forgetToCat, Functor.Grothendieck.forget_obj, Functor.comp_obj,
+    Functor.Grothendieck.forget_map, Cat.of_α, id_eq]
+  dsimp only [PGrpd.forgetToGrpd, Functor.Grothendieck.forget, Functor.comp_map]
+  have htf := map_tf_base p_tp y
+  rw! [htf, Grpd.eqToHom_hom]
   simp only [Grpd.forgetToCat, PGrpd.mapFiber, cast_heq_iff_heq]
   rw! (castMode := .all) [Functor.map_inv]
   simp
@@ -457,9 +509,7 @@ lemma unpath_map_ft_fiber {x y} (f : ff x ⟶ tt y) :
       Cat.of_α,
         unpathFibObj,
     Functor.Grothendieck.functorTo_map_fiber, unpathFibMap]
-  -- have hf : f = ttm f.2 ≫ ft y := by aesop_cat
-  -- TODO: mwe and report: this should not type check
-  have hf : f = ffm f.2 ≫ ft y := by aesop_cat
+  have hf : f = ffm f.2 ≫ ft y := ffm_comp_ft f
   have hmap (g h : ff x ⟶ tt y) (e : g = h) :
       mapFiber p h ≍ (p.map g).fiber := by
     cases e
@@ -486,7 +536,7 @@ lemma unpath_map_ft_fiber {x y} (f : ff x ⟶ tt y) :
   · rw! [← δ1_p, path1, objFiber'_naturality (sectR ..) p_tp, objFiber'_heq]
     simp [objFiber]; rfl
   · simp only [Functor.comp_obj, snd_obj, Functor.comp_map, snd_map, Grpd.forgetToCat,
-      Functor.Grothendieck.forget_obj, Functor.Grothendieck.forget_map, cast_heq_iff_heq]
+      Functor.Grothendieck.forget_obj, Functor.Grothendieck.forget_map]
     change _ ≍ (p.map (ft y)).base.map _
     rw! [map_ft_base p_tp, mapFiber'_heq]
     simp [Grpd.eqToHom_hom, mapFiber]
@@ -510,7 +560,7 @@ lemma unpath_map_tf_fiber {x y} (f : tt x ⟶ ff y) :
      Cat.of_α,
      unpathFibObj, Functor.Grothendieck.functorTo_map_fiber,
     unpathFibMap]
-  have hf : f = ttm f.2 ≫ tf y := by aesop_cat
+  have hf : f = ttm f.2 ≫ tf y := by ext; rfl; simp
   have hmap (g h : tt x ⟶ ff y) (e : g = h) :
       mapFiber p h ≍ (p.map g).fiber := by
     cases e
@@ -539,7 +589,7 @@ lemma unpath_map_tf_fiber {x y} (f : tt x ⟶ ff y) :
     simp [objFiber]; rfl
   · assumption
   · simp only [Functor.comp_obj, snd_obj, Functor.comp_map, snd_map, Grpd.forgetToCat,
-      Functor.Grothendieck.forget_obj, Functor.Grothendieck.forget_map, cast_heq_iff_heq]
+      Functor.Grothendieck.forget_obj, Functor.Grothendieck.forget_map]
     change _ ≍ (p.map (tf y)).base.map _
     rw! [map_tf_base p_tp, mapFiber'_heq]
     simp [Grpd.eqToHom_hom, mapFiber]
@@ -612,8 +662,8 @@ def Id : Γ ⟶ U.{v}.Ty :=
 
 set_option backward.isDefEq.respectTransparency false in
 lemma Id_comp :
-    UId.Id (A := σ ≫ A) (σ ≫ a0) (σ ≫ a1) (by simp only [Category.assoc, a0_tp, U_Ty])
-      (by simp only [Category.assoc, a1_tp, U_Ty]) = σ ≫ UId.Id a0 a1 a0_tp a1_tp := by
+    UId.Id (A := σ ≫ A) (σ ≫ a0) (σ ≫ a1) (by simp only [Category.assoc, a0_tp])
+      (by simp only [Category.assoc, a1_tp]) = σ ≫ UId.Id a0 a1 a0_tp a1_tp := by
   dsimp only [U_Ty, comp_eq_comp, Id]
   rw [← toCoreAsSmallEquiv_symm_apply_comp_left, ← FunctorOperation.Id_comp]
 
@@ -708,210 +758,214 @@ lemma unpath_path (p : cylinder.I.obj Γ ⟶ U.Tm) (p_tp : p ≫ U.tp = cylinder
 
 namespace hurewiczUTp
 
-attribute [local irreducible] tpClovenIsofibration
+section Generic
+set_option backward.isDefEq.respectTransparency false
 
-variable (σ : Δ ⟶ Γ) (p0 : Γ ⟶ U.{v}.Tm) (p : cylinder.I.obj Γ ⟶ U.Ty)
-    (p0_tp : p0 ≫ U.tp = cylinder.δ0.app Γ ≫ p)
-
-set_option backward.isDefEq.respectTransparency false in
-@[simp]
-def liftObj : Grpd.Interval × Γ → U.{v}.Tm
-| ⟨⟨⟨.false⟩⟩, x2⟩ => p0.obj x2
-| ⟨⟨⟨.true⟩⟩, x2⟩ => tpClovenIsofibration.liftObj (p.map (FunctorOperation.Path.ft x2))
-    (Functor.congr_obj p0_tp x2)
-
-set_option backward.isDefEq.respectTransparency false in
-@[simp]
-abbrev liftMap0 {x2 : Γ} {y : Grpd.Interval × Γ} (f : FunctorOperation.Path.ff x2 ⟶ y) :=
-  tpClovenIsofibration.liftIso (X' := p0.obj x2) (p.map f) (Functor.congr_obj p0_tp x2)
+variable {X Y : Grpd.{u, u}} {f : Y ⟶ X} (I : Functor.ClovenIsofibration f)
+  {Γ Δ : Grpd.{u, u}} (σ : Δ ⟶ Γ)
+  (p0 : Γ ⟶ Y) (p : cylinder.I.obj Γ ⟶ X) (p0_tp : p0 ≫ f = cylinder.δ0.app Γ ≫ p)
 
 open FunctorOperation.Path
 
+@[simp]
+def liftObj : Grpd.Interval × Γ → Y
+| ⟨⟨⟨.false⟩⟩, x2⟩ => p0.obj x2
+| ⟨⟨⟨.true⟩⟩, x2⟩ => I.liftObj (p.map (ft x2)) (Functor.congr_obj p0_tp x2)
+
+@[simp]
+abbrev liftMap0 {x2 : Γ} {y : Grpd.Interval × Γ} (g : ff x2 ⟶ y) :=
+  I.liftIso (X' := p0.obj x2) (p.map g) (Functor.congr_obj p0_tp x2)
+
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
-def liftMap : {x y : Grpd.Interval × Γ} → (f : x ⟶ y) →
-    liftObj p0 p p0_tp x ⟶ liftObj p0 p p0_tp y
-| ⟨⟨⟨.false⟩⟩, _⟩, ⟨⟨⟨.false⟩⟩, _⟩, f => p0.map f.2
-| ⟨⟨⟨.false⟩⟩, _⟩, ⟨⟨⟨.true⟩⟩, y2⟩, f => p0.map f.2 ≫ liftMap0 p0 p p0_tp (ft y2)
-| ⟨⟨⟨.true⟩⟩, x2⟩, ⟨⟨⟨.false⟩⟩, _⟩, f => inv (liftMap0 p0 p p0_tp (ft x2)) ≫ p0.map f.2
-| ⟨⟨⟨.true⟩⟩, x2⟩, ⟨⟨⟨.true⟩⟩, y2⟩, f => inv (liftMap0 p0 p p0_tp (ft x2)) ≫
-  p0.map f.2 ≫ liftMap0 p0 p p0_tp (ft y2)
+def liftMap : {x y : Grpd.Interval × Γ} → (g : x ⟶ y) →
+    liftObj I p0 p p0_tp x ⟶ liftObj I p0 p p0_tp y
+| ⟨⟨⟨.false⟩⟩, _⟩, ⟨⟨⟨.false⟩⟩, _⟩, g => p0.map g.2
+| ⟨⟨⟨.false⟩⟩, _⟩, ⟨⟨⟨.true⟩⟩, y2⟩, g => p0.map g.2 ≫ liftMap0 I p0 p p0_tp (ft y2)
+| ⟨⟨⟨.true⟩⟩, x2⟩, ⟨⟨⟨.false⟩⟩, _⟩, g =>
+    @CategoryTheory.inv _ _ _ _ (liftMap0 I p0 p p0_tp (ft x2)) (inferInstance) ≫ p0.map g.2
+| ⟨⟨⟨.true⟩⟩, x2⟩, ⟨⟨⟨.true⟩⟩, y2⟩, g =>
+    @CategoryTheory.inv _ _ _ _ (liftMap0 I p0 p p0_tp (ft x2)) (inferInstance) ≫
+      p0.map g.2 ≫ liftMap0 I p0 p p0_tp (ft y2)
 
-lemma liftMap_id (x) : liftMap p0 p p0_tp (𝟙 x) = 𝟙 (liftObj p0 p p0_tp x) := by
+set_option backward.isDefEq.respectTransparency false in
+lemma liftMap_id (x) : liftMap I p0 p p0_tp (𝟙 x) = 𝟙 (liftObj I p0 p p0_tp x) := by
   rcases x with ⟨⟨⟨_|_⟩⟩, _⟩ <;> simp
 
-lemma liftMap_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
-    liftMap p0 p p0_tp (f ≫ g) = liftMap p0 p p0_tp f ≫ liftMap p0 p p0_tp g := by
+set_option backward.isDefEq.respectTransparency false in
+lemma liftMap_comp {x y z} (g : x ⟶ y) (h : y ⟶ z) :
+    liftMap I p0 p p0_tp (g ≫ h) = liftMap I p0 p p0_tp g ≫ liftMap I p0 p p0_tp h := by
   rcases x with ⟨⟨⟨_|_⟩⟩, _⟩
   all_goals rcases y with ⟨⟨⟨_|_⟩⟩, _⟩
   all_goals rcases z with ⟨⟨⟨_|_⟩⟩, _⟩
   all_goals simp [liftMap]
 
 @[simps]
-def lift : cylinder.I.obj Γ ⟶ U.{v}.Tm where
-  obj := liftObj p0 p p0_tp
-  map := liftMap p0 p p0_tp
-  map_id := liftMap_id p0 p p0_tp
-  map_comp := liftMap_comp p0 p p0_tp
+def lift : cylinder.I.obj Γ ⟶ Y where
+  obj := liftObj I p0 p p0_tp
+  map := liftMap I p0 p p0_tp
+  map_id := liftMap_id I p0 p p0_tp
+  map_comp := liftMap_comp I p0 p p0_tp
 
 set_option backward.isDefEq.respectTransparency false in
-lemma lift_comp_tp :
-    hurewiczUTp.lift p0 p p0_tp ≫ U.tp = p := by
+lemma lift_comp_tp : lift I p0 p p0_tp ≫ f = p := by
   fapply CategoryTheory.Functor.ext
   · intro x
     rcases x with ⟨⟨⟨_|_⟩⟩, x⟩
     · exact Functor.congr_obj p0_tp x
-    · exact Functor.ClovenIsofibration.obj_liftObj tpClovenIsofibration _ _
-  · intro x y f
+    · exact I.obj_liftObj (p.map (ft x)) (Functor.congr_obj p0_tp x)
+  · intro x y g
+    have hp0 := Functor.congr_hom p0_tp g.2
+    dsimp only [Grpd.comp_eq_comp, Functor.comp_map] at hp0
     rcases x with ⟨⟨⟨_|_⟩⟩, x⟩
     · rcases y with ⟨⟨⟨_|_⟩⟩, y⟩
-      · erw [Functor.congr_hom p0_tp f.2]
-        simp
-        rfl
-      · simp only [comp_eq_comp, Functor.comp_obj, liftObj,
+      · simp only [comp_eq_comp, liftObj, Functor.comp_obj, Functor.comp_map, lift_map, liftMap]
+        rw [hp0]
+        congr 2
+      · simp only [comp_eq_comp, Functor.comp_obj,
           Functor.comp_map, lift_map, liftMap, liftMap0, Functor.map_comp]
-        erw [Functor.congr_hom p0_tp f.2]
+        rw [hp0]
         simp only [comp_eq_comp, Functor.comp_obj, Functor.id_obj, Functor.comp_map,
           Category.assoc]
-        have : f = ffm f.2 ≫ ft y := by aesop
-        conv => rhs; rw [this]
-        rw [Functor.map_comp]
-        rw [Functor.ClovenIsofibration.map_liftIso']
+        conv => rhs; rw [ffm_comp_ft g]
+        rw [Functor.map_comp, I.map_liftIso']
         simp [← Category.assoc]
         rfl
     · rcases y with ⟨⟨⟨_|_⟩⟩, y⟩
       · simp only [comp_eq_comp, Functor.comp_obj, liftObj,
           Functor.comp_map, lift_map, liftMap, liftMap0, Functor.map_comp, Functor.map_inv,
           IsIso.inv_comp_eq]
-        erw [Functor.congr_hom p0_tp f.2]
-        have : f = tf x ≫ ffm f.2 := by aesop
-        slice_rhs 2 3 => rw [this]
-        rw [Functor.ClovenIsofibration.map_liftIso', Functor.map_comp]
+        rw [hp0]
+        slice_rhs 2 3 => rw [tf_comp_ffm g]
+        rw [I.map_liftIso', Functor.map_comp]
         simp only [comp_eq_comp, Functor.comp_obj, Functor.id_obj, Functor.comp_map,
           Category.assoc, eqToHom_trans_assoc, eqToHom_refl, Category.id_comp]
-        have : ft x ≫ tf x = 𝟙 _ := by aesop
-        slice_rhs 2 3 => rw [← Functor.map_comp, this, CategoryTheory.Functor.map_id]
+        slice_rhs 2 3 => rw [← Functor.map_comp, ft_comp_tf x, CategoryTheory.Functor.map_id]
+        simp
         rfl
       · simp only [comp_eq_comp, Functor.comp_obj, liftObj,
           Functor.comp_map, lift_map, liftMap, liftMap0, Functor.map_comp, Functor.map_inv,
           IsIso.inv_comp_eq]
-        erw [Functor.congr_hom p0_tp f.2]
-        rw [Functor.ClovenIsofibration.map_liftIso', Functor.ClovenIsofibration.map_liftIso']
+        rw [hp0, I.map_liftIso', I.map_liftIso']
         simp only [comp_eq_comp, Functor.comp_obj, Functor.id_obj, Functor.comp_map,
           ← Category.assoc, ← heq_eq_eq, heq_comp_eqToHom_iff, comp_eqToHom_heq_iff]
         simp only [Category.assoc, eqToHom_trans, eqToHom_refl, Category.comp_id,
           ← Functor.map_comp, heq_eq_eq]
-        have : ft x ≫ f = ffm f.2 ≫ ft y := by aesop
-        conv => rhs; rw [this]
+        conv => rhs; rw [ft_comp_eq_ffm_ft g]
         rfl
 
-set_option backward.isDefEq.respectTransparency false in
-lemma δ0_comp_lift : cylinder.δ0.app Γ ≫ hurewiczUTp.lift p0 p p0_tp = p0 := by
+lemma δ0_comp_lift : cylinder.δ0.app Γ ≫ lift I p0 p p0_tp = p0 := by
   fapply CategoryTheory.Functor.ext
-  · intro x
-    rfl
-  · intro x y f
-    simp only [eqToHom_refl, Category.id_comp, Category.comp_id]
+  · intro x; rfl
+  · intro x y g
+    simp only [comp_eq_comp, Functor.comp_map, lift_map, liftMap, eqToHom_refl,
+      Category.id_comp, Category.comp_id]
     rfl
 
 @[simp]
-lemma I_map_obj_ff (x : Δ) : (cylinder.I.map σ).obj ({ down := { as := false } }, x) =
-    ({ down := { as := false } }, σ.obj x) := by
+lemma I_map_obj_ff (x : Δ) :
+    (cylinder.I.map σ).obj (ff x) = ff (σ.obj x) :=
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
-lemma lift_map_ffm {x y : Δ} (f : x ⟶ y) : (lift p0 p p0_tp).map (ffm (σ.map f)) =
-    p0.map (σ.map f) := by
+lemma lift_map_ffm {x y : Δ} (g : x ⟶ y) :
+    (lift I p0 p p0_tp).map (ffm (σ.map g)) = p0.map (σ.map g) := by
   simp [liftMap]
 
-set_option backward.isDefEq.respectTransparency false in
-lemma lift_map_ft (x : Δ) : (lift p0 p p0_tp).map (ft (σ.obj x)) =
-    tpClovenIsofibration.liftIso (p.map (ft (σ.obj x)))
-    (by exact Functor.congr_obj p0_tp (σ.obj x)) := by
+lemma lift_map_ft (x : Δ) : (lift I p0 p p0_tp).map (ft (σ.obj x)) =
+    I.liftIso (p.map (ft (σ.obj x))) (Functor.congr_obj p0_tp (σ.obj x)) := by
   simp [liftObj, liftMap]
 
-set_option backward.isDefEq.respectTransparency false in
-lemma lift_map_ft' (x : Δ) : (lift p0 p p0_tp).map (ft (σ.obj x)) =
-    tpClovenIsofibration.liftIso (p.map (⟨⟨⟨⟩⟩, σ.map (𝟙 _)⟩ : ff (σ.obj x) ⟶ tt (σ.obj x)))
-    (by exact Functor.congr_obj p0_tp (σ.obj x)) ≫ eqToHom (by simp) := by
-  simp only [U_Tm, lift_obj, liftObj, U_Ty, U_tp, ft, lift_map, liftMap,
-    CategoryTheory.Functor.map_id, liftMap0, Category.id_comp, ← heq_eq_eq, heq_comp_eqToHom_iff]
-  rw! (castMode := .all) [← CategoryTheory.Functor.map_id]
-  rfl
+private lemma I_map_ft_eq (x : Δ) :
+    (cylinder.I.map σ).map (ft x) = ft (σ.obj x) := by
+  exact Prod.ext rfl (σ.map_id x)
 
-set_option backward.isDefEq.respectTransparency false in
-lemma lift_map_tf (x : Δ) : (lift p0 p p0_tp).map (tf (σ.obj x)) =
-    eqToHom (by simp; rfl) ≫ inv (tpClovenIsofibration.liftIso (p.map (ft (σ.obj x)))
-      (by exact Functor.congr_obj p0_tp (σ.obj x))) := by
+lemma lift_map_tf (x : Δ) : (lift I p0 p p0_tp).map (tf (σ.obj x)) =
+    eqToHom (by simp) ≫ inv (I.liftIso (p.map (ft (σ.obj x)))
+      (Functor.congr_obj p0_tp (σ.obj x))) := by
   simp [liftMap]
 
-set_option backward.isDefEq.respectTransparency false in
-lemma lift_map_tf' (x : Δ) : (lift p0 p p0_tp).map (tf (σ.obj x)) =
-    eqToHom (by simp [ft]; rfl) ≫
-    inv (tpClovenIsofibration.liftIso (p.map (⟨⟨⟨⟩⟩, σ.map (𝟙 _)⟩ : ff (σ.obj x) ⟶ tt (σ.obj x)))
-    (by exact Functor.congr_obj p0_tp (σ.obj x))) := by
-  simp only [U_Tm, lift_obj, liftObj, U_Ty, U_tp, ft, tf, lift_map, liftMap, liftMap0,
-    CategoryTheory.Functor.map_id, Category.comp_id, ← heq_eq_eq, heq_eqToHom_comp_iff]
-  rw! (castMode := .all) [← CategoryTheory.Functor.map_id]
-  rfl
-
-set_option backward.isDefEq.respectTransparency false in
-lemma lift_comp : lift (σ ≫ p0) (cylinder.I.map σ ≫ p)
+lemma lift_comp : lift I (σ ≫ p0) (cylinder.I.map σ ≫ p)
     (by simp [p0_tp, - Grpd.comp_eq_comp, ← cylinder.δ0.naturality_assoc]) =
-    cylinder.I.map σ ≫ lift p0 p p0_tp := by
+    cylinder.I.map σ ≫ lift I p0 p p0_tp := by
+  have hft : ∀ x : Δ, p.map ((cylinder.I.map σ).map (ft x)) = p.map (ft (σ.obj x)) :=
+    fun x => congrArg p.map (I_map_ft_eq σ x)
   fapply CategoryTheory.Functor.ext
   · intro x
     rcases x with ⟨⟨⟨_|_⟩⟩, x⟩
     · rfl
-    · simp only [U_Tm, comp_eq_comp, lift_obj, liftObj, U_Ty, U_tp, Functor.comp_obj,
-        Functor.comp_map]
-      congr 1
-      change p.map ((cylinder.I.map σ).map (ft x)) = p.map (ft (σ.obj x))
-      congr 1
-      simp only [ft]
-      change (⟨⟨⟨⟩⟩, σ.map (𝟙 x)⟩ : ff (σ.obj x) ⟶ tt (σ.obj x)) = _
-      exact congrArg (fun g => (⟨⟨⟨⟩⟩, g⟩ : ff (σ.obj x) ⟶ tt (σ.obj x))) (σ.map_id x)
-  · intro x y f
+    · simp only [comp_eq_comp, lift_obj, liftObj, Functor.comp_obj, Functor.comp_map]
+      exact I.liftObj_congr rfl (by
+        have heq := hft x
+        exact heq.trans (by simp; rfl)) _
+  · intro x y g
     rcases x with ⟨⟨⟨_|_⟩⟩, x⟩
     · rcases y with ⟨⟨⟨_|_⟩⟩, y⟩
-      · have : (cylinder.I.map σ).map f = ffm (σ.map f.2) := by aesop
-        slice_rhs 2 3 => simp only [Grpd.comp_eq_comp, Functor.comp_map, this, lift_map_ffm]
-        simp
-      · have : (cylinder.I.map σ).map f = ffm (σ.map f.2) ≫ ft (σ.obj y) := by aesop
-        slice_rhs 2 3 => simp only [Grpd.comp_eq_comp, Functor.comp_map, this, Functor.map_comp,
-          lift_map_ffm, lift_map_ft']
-        simp [ft]
+      · simp only [comp_eq_comp, liftObj, Functor.comp_obj, Functor.comp_map,
+          lift_map, liftMap, eqToHom_refl, Category.id_comp, Category.comp_id]
         rfl
+      · simp only [comp_eq_comp, liftObj, Functor.comp_obj, Functor.comp_map,
+          lift_map, liftMap, liftMap0, eqToHom_refl, Category.id_comp, Category.comp_id]
+        have hfgy : p.map ((cylinder.I.map σ).map (ft y)) = p.map (ft (σ.obj y)) ≫ eqToHom rfl := by
+          rw [hft]; simp
+        have hy := I.liftIso_congr_heq (f := p.map ((cylinder.I.map σ).map (ft y)))
+          (g := p.map (ft (σ.obj y))) rfl hfgy (Functor.congr_obj p0_tp (σ.obj y))
+        have hoy := I.liftObj_congr (f := p.map ((cylinder.I.map σ).map (ft y)))
+          (g := p.map (ft (σ.obj y))) rfl hfgy (Functor.congr_obj p0_tp (σ.obj y))
+        exact eq_of_heq (by
+          simp only [heq_comp_eqToHom_iff]
+          exact heq_comp rfl rfl hoy HEq.rfl hy)
     · rcases y with ⟨⟨⟨_|_⟩⟩, y⟩
-      · have : (cylinder.I.map σ).map f = tf (σ.obj x) ≫ ffm (σ.map f.2) := by aesop
-        slice_rhs 2 3 => simp only [Grpd.comp_eq_comp, Functor.comp_map, this, Functor.map_comp,
-          lift_map_ffm, lift_map_tf']
-        simp [← heq_eq_eq]
-        rfl
-      · have : (cylinder.I.map σ).map f = tf (σ.obj x) ≫ ffm (σ.map f.2) ≫ ft (σ.obj y) := by aesop
-        slice_rhs 2 3 => simp only [Grpd.comp_eq_comp, Functor.comp_map, this, Functor.map_comp,
-          lift_map_ffm, lift_map_tf', lift_map_ft']
-        simp only [comp_eq_comp, liftObj, Functor.comp_obj, ft,
-          Functor.comp_map, lift_map, liftMap, liftMap0, Category.assoc, eqToHom_trans,
-          eqToHom_refl, Category.comp_id, eqToHom_trans_assoc, Category.id_comp, IsIso.eq_inv_comp]
-        erw [IsIso.hom_inv_id_assoc]
-        rfl
+      · simp only [comp_eq_comp, liftObj, Functor.comp_obj, Functor.comp_map,
+          lift_map, liftMap, liftMap0, eqToHom_refl, Category.comp_id]
+        have hfg : p.map ((cylinder.I.map σ).map (ft x)) = p.map (ft (σ.obj x)) ≫ eqToHom rfl := by
+          rw [hft]; simp
+        have h := I.liftIso_congr_heq (f := p.map ((cylinder.I.map σ).map (ft x)))
+          (g := p.map (ft (σ.obj x))) rfl hfg (Functor.congr_obj p0_tp (σ.obj x))
+        have hobj := I.liftObj_congr (f := p.map ((cylinder.I.map σ).map (ft x)))
+          (g := p.map (ft (σ.obj x))) rfl hfg (Functor.congr_obj p0_tp (σ.obj x))
+        have hinv : ∀ {Y₁ Y₂ : Y} {a : p0.obj (σ.obj x) ⟶ Y₁} [IsIso a]
+            {b : p0.obj (σ.obj x) ⟶ Y₂} [IsIso b] (_hy : Y₁ = Y₂) (_hab : a ≍ b),
+            CategoryTheory.inv a ≍ CategoryTheory.inv b := by
+          rintro _ _ _ _ _ _ rfl hab; cases eq_of_heq hab; rfl
+        exact eq_of_heq (by
+          simp only [heq_eqToHom_comp_iff]
+          exact heq_comp hobj rfl rfl (hinv hobj h) HEq.rfl)
+      · simp only [comp_eq_comp, liftObj, Functor.comp_obj, Functor.comp_map,
+          lift_map, liftMap, liftMap0]
+        have hfgx : p.map ((cylinder.I.map σ).map (ft x)) = p.map (ft (σ.obj x)) ≫ eqToHom rfl := by
+          rw [hft]; simp
+        have hfgy : p.map ((cylinder.I.map σ).map (ft y)) = p.map (ft (σ.obj y)) ≫ eqToHom rfl := by
+          rw [hft]; simp
+        have hx := I.liftIso_congr_heq (f := p.map ((cylinder.I.map σ).map (ft x)))
+          (g := p.map (ft (σ.obj x))) rfl hfgx (Functor.congr_obj p0_tp (σ.obj x))
+        have hox := I.liftObj_congr (f := p.map ((cylinder.I.map σ).map (ft x)))
+          (g := p.map (ft (σ.obj x))) rfl hfgx (Functor.congr_obj p0_tp (σ.obj x))
+        have hy := I.liftIso_congr_heq (f := p.map ((cylinder.I.map σ).map (ft y)))
+          (g := p.map (ft (σ.obj y))) rfl hfgy (Functor.congr_obj p0_tp (σ.obj y))
+        have hoy := I.liftObj_congr (f := p.map ((cylinder.I.map σ).map (ft y)))
+          (g := p.map (ft (σ.obj y))) rfl hfgy (Functor.congr_obj p0_tp (σ.obj y))
+        have hinv : ∀ {Y₁ Y₂ : Y} {a : p0.obj (σ.obj x) ⟶ Y₁} [IsIso a]
+            {b : p0.obj (σ.obj x) ⟶ Y₂} [IsIso b] (_hy : Y₁ = Y₂) (_hab : a ≍ b),
+            CategoryTheory.inv a ≍ CategoryTheory.inv b := by
+          rintro _ _ _ _ _ _ rfl hab; cases eq_of_heq hab; rfl
+        exact eq_of_heq (by
+          simp only [heq_eqToHom_comp_iff, heq_comp_eqToHom_iff]
+          exact heq_comp hox rfl hoy (hinv hox hx) (heq_comp rfl rfl hoy HEq.rfl hy))
 
-set_option backward.isDefEq.respectTransparency false in
 open Functor.ClovenIsofibration.IsSplit in
-lemma isNormal (A : Γ ⟶ U.Ty) (π_A : p = CategoryTheory.Prod.snd _ Γ ≫ A) :
-    lift p0 p p0_tp = CategoryTheory.Prod.snd _ Γ ≫ p0 := by
-  have : tpClovenIsofibration.IsSplit := inferInstance -- FIXME
+set_option backward.isDefEq.respectTransparency false in
+lemma isNormal [I.IsSplit] (A : Γ ⟶ X) (π_A : p = CategoryTheory.Prod.snd _ Γ ≫ A) :
+    lift I p0 p p0_tp = CategoryTheory.Prod.snd _ Γ ≫ p0 := by
   subst π_A
   have norm (z : Γ) (g : A.obj z ⟶ A.obj z) [IsIso g] (hg : g = 𝟙 _)
-      (hh : U.tp.obj (p0.obj z) = A.obj z) :
-      tpClovenIsofibration.liftIso g hh ≍ 𝟙 (p0.obj z) := by
+      (hh : f.obj (p0.obj z) = A.obj z) :
+      I.liftIso g hh ≍ 𝟙 (p0.obj z) := by
     subst g
     rw [liftIso_id]
     exact eqToHom_heq_id_dom _ _ _
   have norm_inv (z : Γ) (g : A.obj z ⟶ A.obj z) [IsIso g] (hg : g = 𝟙 _)
-      (hh : U.tp.obj (p0.obj z) = A.obj z) :
-      inv (tpClovenIsofibration.liftIso g hh) ≍ 𝟙 (p0.obj z) := by
+      (hh : f.obj (p0.obj z) = A.obj z) :
+      inv (I.liftIso g hh) ≍ 𝟙 (p0.obj z) := by
     subst g
     simp only [liftIso_id, inv_eqToHom]
     exact eqToHom_heq_id_cod _ _ _
@@ -919,43 +973,40 @@ lemma isNormal (A : Γ ⟶ U.Ty) (π_A : p = CategoryTheory.Prod.snd _ Γ ≫ A)
   · intro x
     rcases x with ⟨⟨⟨_|_⟩⟩, x⟩
     · rfl
-    · change tpClovenIsofibration.liftObj (A.map (𝟙 x)) _ = p0.obj x
-      exact (congrArg (fun f => tpClovenIsofibration.liftObj f _) (A.map_id x)).trans (liftObj_id _)
-  · intro x y f
+    · change I.liftObj (A.map (𝟙 x)) _ = p0.obj x
+      exact (congrArg (fun g => I.liftObj g _) (A.map_id x)).trans (liftObj_id _)
+  · intro x y g
     rcases x with ⟨⟨⟨_|_⟩⟩, x⟩
     · rcases y with ⟨⟨⟨_|_⟩⟩, y⟩
       · simp
-      · simp only [U_Tm, comp_eq_comp, lift_obj, liftObj, U_Ty, U_tp, Functor.comp_obj,
-          Prod.snd_obj, Functor.comp_map, Prod.snd_map, lift_map, liftMap, liftMap0,
-          eqToHom_refl, Category.id_comp]
-        have hy : U.tp.obj (p0.obj y) = A.obj y := Functor.congr_obj p0_tp y
+      · simp only [comp_eq_comp, lift_obj, liftObj, Functor.comp_obj, Prod.snd_obj,
+          Functor.comp_map, Prod.snd_map, lift_map, liftMap, liftMap0]
+        have hy : f.obj (p0.obj y) = A.obj y := Functor.congr_obj p0_tp y
         have hh := norm y (A.map (𝟙 y)) (A.map_id y) hy
-        have ho := (congrArg (fun g => tpClovenIsofibration.liftObj g hy)
-          (A.map_id y)).trans (liftObj_id hy)
-        have hc := heq_comp rfl rfl ho (show p0.map f.2 ≍ p0.map f.2 from HEq.rfl) hh
+        have ho := (congrArg (fun h => I.liftObj h hy) (A.map_id y)).trans (liftObj_id hy)
+        have hc := heq_comp rfl rfl ho (show p0.map g.2 ≍ p0.map g.2 from HEq.rfl) hh
         simpa using hc
     · rcases y with ⟨⟨⟨_|_⟩⟩, y⟩
-      · simp only [U_Tm, comp_eq_comp, lift_obj, liftObj, U_Ty, U_tp, Functor.comp_obj,
-          Prod.snd_obj, Functor.comp_map, Prod.snd_map, lift_map, liftMap, liftMap0,
-          eqToHom_refl, Category.comp_id, IsIso.inv_comp_eq]
-        have hx : U.tp.obj (p0.obj x) = A.obj x := Functor.congr_obj p0_tp x
+      · simp only [comp_eq_comp, lift_obj, liftObj, Functor.comp_obj, Prod.snd_obj,
+          Functor.comp_map, Prod.snd_map, lift_map, liftMap, liftMap0]
+        have hx : f.obj (p0.obj x) = A.obj x := Functor.congr_obj p0_tp x
         have hi := norm_inv x (A.map (𝟙 x)) (A.map_id x) hx
-        have ho := (congrArg (fun g => tpClovenIsofibration.liftObj g hx)
-          (A.map_id x)).trans (liftObj_id hx)
-        have hc := heq_comp ho rfl rfl hi (show p0.map f.2 ≍ p0.map f.2 from HEq.rfl)
+        have ho := (congrArg (fun h => I.liftObj h hx) (A.map_id x)).trans (liftObj_id hx)
+        have hc := heq_comp ho rfl rfl hi (show p0.map g.2 ≍ p0.map g.2 from HEq.rfl)
         simpa using hc
-      · simp
-        have hx : U.tp.obj (p0.obj x) = A.obj x := Functor.congr_obj p0_tp x
-        have hy : U.tp.obj (p0.obj y) = A.obj y := Functor.congr_obj p0_tp y
+      · simp only [comp_eq_comp, lift_obj, liftObj, Functor.comp_obj, Prod.snd_obj,
+          Functor.comp_map, Prod.snd_map, lift_map, liftMap, liftMap0]
+        have hx : f.obj (p0.obj x) = A.obj x := Functor.congr_obj p0_tp x
+        have hy : f.obj (p0.obj y) = A.obj y := Functor.congr_obj p0_tp y
         have hi := norm_inv x (A.map (𝟙 x)) (A.map_id x) hx
         have hj := norm y (A.map (𝟙 y)) (A.map_id y) hy
-        have ho := (congrArg (fun g => tpClovenIsofibration.liftObj g hx)
-          (A.map_id x)).trans (liftObj_id hx)
-        have hp := (congrArg (fun g => tpClovenIsofibration.liftObj g hy)
-          (A.map_id y)).trans (liftObj_id hy)
-        have hc := heq_comp ho rfl rfl hi (show p0.map f.2 ≍ p0.map f.2 from HEq.rfl)
+        have ho := (congrArg (fun h => I.liftObj h hx) (A.map_id x)).trans (liftObj_id hx)
+        have hp := (congrArg (fun h => I.liftObj h hy) (A.map_id y)).trans (liftObj_id hy)
+        have hc := heq_comp ho rfl rfl hi (show p0.map g.2 ≍ p0.map g.2 from HEq.rfl)
         have hd := heq_comp ho rfl hp hc hj
         simpa using hd
+
+end Generic
 
 end hurewiczUTp
 
@@ -977,15 +1028,15 @@ def UPath : GroupoidModel.U.{v}.PathType cylinder where
   path_unpath := path_unpath
 
 def hurewiczUTp : cylinder.Hurewicz U.{v}.tp where
-  lift := lift
-  lift_comp_self := lift_comp_tp
-  δ0_comp_lift := δ0_comp_lift
+  lift := lift tpClovenIsofibration
+  lift_comp_self := lift_comp_tp tpClovenIsofibration
+  δ0_comp_lift := δ0_comp_lift tpClovenIsofibration
 
 instance : hurewiczUTp.IsUniform where
-  lift_comp := lift_comp
+  lift_comp := lift_comp tpClovenIsofibration
 
 instance : hurewiczUTp.IsNormal where
-  isNormal := isNormal
+  isNormal := fun p0 p p0_tp A hA => isNormal tpClovenIsofibration p0 p p0_tp A hA
 
 def UId : GroupoidModel.U.{v,max u (v+1) (v₁+1)}.PolymorphicIdElim UPath.polymorphicIdIntro
     GroupoidModel.U.{v₁, max u (v+1) (v₁+1)} :=

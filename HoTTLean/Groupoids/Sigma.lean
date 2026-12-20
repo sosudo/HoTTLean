@@ -157,7 +157,7 @@ theorem sigmaMap_comp : sigmaMap B (f ≫ g) = sigmaMap B f ⋙ sigmaMap B g := 
 
 lemma sigmaMap_forget : sigmaMap B f ⋙ forget = forget ⋙ A.map f := rfl
 
-/-- The formation rule for Σ-types for the ambient natural model `base`
+/-- The formation rule for Σ-types for the ambient universe `base`
   unfolded into operations between functors.
   See `sigmaObj` and `sigmaMap` for the actions of this functor.
  -/
@@ -228,55 +228,6 @@ section
 
 variable {Γ : Type u₁} [Groupoid.{v₁} Γ] {A : Γ ⥤ Grpd.{v₂,u₂}} (B : ∫(A) ⥤ Grpd.{v₃,u₃})
 
-@[simp] def assocFib (x : Γ) : sigmaObj B x ⥤ ∫(B) :=
-  pre _ _
-
-def assocIso {x y : Γ} (f : x ⟶ y) :
-    assocFib B x ≅ sigmaMap B f ⋙ assocFib B y :=
-  preNatIso B (ιNatIso A f)
-
-@[simp]
-lemma assocIso_hom_app_base_base {x y} (f : x ⟶ y) (p) :
-    ((assocIso B f).hom.app p).base.base = f :=
-  rfl
-
-@[simp]
-lemma assocIso_hom_app_base_fiber {x y} (f : x ⟶ y) (p) :
-    ((assocIso B f).hom.app p).base.fiber = 𝟙 _ :=
-  rfl
-
-@[simp]
-lemma assocIso_hom_app_fiber {x y} (f : x ⟶ y) (p) :
-    ((assocIso B f).hom.app p).fiber = 𝟙 _ :=
-  rfl
-
-@[simp] theorem assocIso_id {x} :
-    assocIso B (𝟙 x) = eqToIso (by simp [sigmaMap_id, Functor.id_comp]; rfl) := by
-  simp [assocIso, preNatIso_congr B (ιNatIso_id A x), preNatIso_eqToIso]
-  apply eqToIso_trans
-
-set_option backward.isDefEq.respectTransparency false in
-theorem assocIso_comp {x y z : Γ} (f : x ⟶ y) (g : y ⟶ z) : assocIso B (f ≫ g) =
-    assocIso B f ≪≫ Functor.isoWhiskerLeft (sigmaMap B f) (assocIso B g)
-    ≪≫ eqToIso (by simp only [sigmaMap_comp]; exact (Functor.assoc _ _ _).symm) := by
-  simp only [assocFib, sigmaMap, assocIso, preNatIso_congr B (ιNatIso_comp A f g), Iso.trans_hom,
-    Functor.isoWhiskerLeft_hom, eqToIso.hom, pre_comp, preNatIso_comp, preNatIso_eqToIso,
-    isoWhiskerLeft_eqToIso, eqToIso_trans, Functor.isoWhiskerLeft_trans, Iso.trans_assoc]
-  rfl
-
-abbrev assocHom {x y : Γ} (f : x ⟶ y) :
-    assocFib B x ⟶ sigmaMap B f ⋙ assocFib B y :=
-  (assocIso B f).hom
-
-@[simp] theorem assocHom_id {x : Γ} :
-    assocHom B (𝟙 x) = eqToHom (by simp [sigmaMap_id, Functor.id_comp]; rfl) := by
-  simp only [assocHom, assocIso_id, eqToIso.hom]
-
-theorem assocHom_comp {x y z : Γ} (f : x ⟶ y) (g : y ⟶ z) :
-    assocHom B (f ≫ g) = assocHom B f ≫ Functor.whiskerLeft (sigmaMap B f) (assocHom B g) ≫
-      eqToHom (by simp only [sigmaMap_comp]; exact (Functor.assoc _ _ _).symm) := by
-  simp only [assocHom, assocIso_comp, Iso.trans_hom, Functor.isoWhiskerLeft_hom, eqToIso.hom]
-
 section
 
 variable {B}
@@ -316,6 +267,18 @@ lemma assocFibMap_id (x : ∫ B) : assocFibMap (𝟙 x) = eqToHom (by simp) := b
   apply Hom.ext <;> simp [sigmaObj]
 
 set_option backward.isDefEq.respectTransparency false in
+lemma homMk_eq_ιNatTrans_comp {x y : ∫ sigma A B} (f : x ⟶ y) :
+    (homMk f.base f.fiber.base : objMk x.base x.fiber.base ⟶ objMk y.base y.fiber.base) =
+    (ιNatTrans f.base).app x.fiber.base ≫ (ι A y.base).map f.fiber.base := by
+  apply Hom.ext <;> simp
+
+set_option backward.isDefEq.respectTransparency false in
+lemma hom_base_eq_ιNatTrans_comp {x y : ∫ B} (f : x ⟶ y) :
+    Hom.base f = (ιNatTrans (Hom.base (Hom.base f))).app x.base.fiber ≫
+    (ι A y.base.base).map (Hom.fiber (Hom.base f)) := by
+  apply Hom.ext <;> simp
+
+set_option backward.isDefEq.respectTransparency false in
 lemma assocFibMap_comp {x y z : ∫ B} (f : x ⟶ y) (g : y ⟶ z) :
     assocFibMap (f ≫ g) = eqToHom (by simp) ≫
     (sigmaMap B (Hom.base (Hom.base g))).map (assocFibMap f) ≫ assocFibMap g := by
@@ -335,130 +298,171 @@ lemma assocFibMap_comp {x y z : ∫ B} (f : x ⟶ y) (g : y ⟶ z) :
     simp only [objMk_base, Functor.comp_obj, comp_base, homMk_base, Functor.comp_map, objMk_fiber,
       pre_map_fiber, map_map_fiber, Functor.whiskerRight_app, Grpd.comp_eq_comp, homMk_fiber,
       Functor.map_comp, eqToHom_map, eqToHom_trans_assoc, Category.assoc, heq_eqToHom_comp_iff]
-    have : Hom.base g = (ιNatTrans (Hom.base (Hom.base g))).app y.base.fiber ≫
-        (ι A z.base.base).map (Hom.fiber (Hom.base g)) := by
-      fapply Hom.ext
-      · simp
-      · simp
-    conv => left; rw! (castMode := .all) [this]
+    conv => left; rw! (castMode := .all) [hom_base_eq_ιNatTrans_comp g]
     simp only [Functor.comp_obj, Grpd.map_comp_map, Category.assoc, eqRec_heq_iff,
       eqToHom_comp_heq_iff, heq_eq_eq]
     congr 1
     simp [← heq_eq_eq]
     rfl
 
-set_option backward.isDefEq.respectTransparency false in
-lemma assocFib_comp_forget (c : Γ) : assocFib B c ⋙ forget ⋙
-    forget = ι (sigma A B) c ⋙ forget := by
-  dsimp [assocFib]
-  rw [ι_comp_forget, ← Functor.assoc, pre_comp_forget, Functor.assoc, ι_comp_forget]
-  aesop_cat
-
-set_option backward.isDefEq.respectTransparency false in
-lemma assocFibObj_assocFib_obj (c : Γ) (x : sigmaObj B c) :
-    assocFibObj ((assocFib B c).obj x) ≍ x := by
-  simp only [assocFib, assocFibObj, pre_obj_fiber, heq_eq_eq]
-  apply Functor.Groupoidal.ext
-  · simp
-  · rw! (castMode := .all) [pre_obj_base]
-    simp
-
-set_option backward.isDefEq.respectTransparency false in
-lemma assocFibMap_assocFib_map (c : Γ) {x y : sigmaObj B c} (f : x ⟶ y) :
-    assocFibMap ((assocFib B c).map f) ≍ f := by
-  dsimp [assocFib, assocFibMap]
-  rw! (castMode := .all) [pre_obj_base]
-  rw! (castMode := .all) [pre_obj_base]
-  rw! (castMode := .all) [pre_map_base]
-  apply Hom.hext' <;> simp
-
-set_option backward.isDefEq.respectTransparency false in
-lemma assocFib_forget_comp_forget_obj (x : ∫ B) :
-    (assocFib B ((forget ⋙ forget).obj x)).obj
-    (assocFibObj x) = x := by
-  dsimp [assocFib, assocFibObj]
-  fapply Functor.Groupoidal.ext
-  · fapply Functor.Groupoidal.ext
-    · simp
-    · rw! (castMode := .all) [pre_obj_base]
-      simp
-  · simp
-
-set_option backward.isDefEq.respectTransparency false in
-lemma assocHom_app_comp_pre_map_assocFibMap {x y : ∫ B} (f : x ⟶ y) :
-    (assocHom B (Hom.base (Hom.base f))).app (assocFibObj x) ≫
-      (pre B (ι A y.base.base)).map (assocFibMap f) ≍ f := by
-  dsimp [assocFibObj, assocHom, assocFibMap, assocIso]
-  fapply Hom.hext' rfl
-  · simp only [heq_eq_eq]
-    exact assocFib_forget_comp_forget_obj x
-  · simp only [heq_eq_eq]
-    exact assocFib_forget_comp_forget_obj y
-  · fapply Hom.hext' rfl
-    · conv => right; rw [← assocFib_forget_comp_forget_obj x]
-      simp
-    · conv => right; rw [← assocFib_forget_comp_forget_obj y]
-      simp
-    · simp [ιNatIso_hom]
-      apply Category.comp_id -- FIXME
-    · simp only [Functor.Groupoidal.comp_base, Functor.Groupoidal.comp_fiber, eqToHom_comp_heq_iff]
-      rw [preNatIso_hom_app_base, ιNatIso_hom]
-      rw! (transparency := .default) (castMode := .all) [CategoryTheory.Functor.map_id]
-      erw [Category.id_comp]
-      rw! (castMode := .all) [pre_map_base]
-      simp [- heq_eq_eq]
-      rfl
-  · simp
-
-lemma assocFib_comp_forget_comp_forget_obj (c : Γ) (x : sigmaObj B c) :
-    (assocFib B c ⋙ forget ⋙ forget).obj x = c := by
-  rfl
-
-lemma forget_comp_forget_map_assocHom_app {c c' : Γ} (f : c ⟶ c') (x : sigmaObj B c) :
-    (Functor.Groupoidal.forget ⋙ Functor.Groupoidal.forget).map ((assocHom B f).app x) ≍ f := by
-  rfl
-
-lemma assocFibMap_assocHom_app {c c' : Γ} (f : c ⟶ c') (x : sigmaObj B c) :
-    assocFibMap ((assocHom B f).app x) ≍ 𝟙 ((sigmaMap B f).obj x) := by
-  dsimp [assocFibMap, assocHom, assocIso]
-  fapply Hom.hext' rfl HEq.rfl HEq.rfl
-  · rfl
-  · simp only [objMk_base, Functor.comp_obj, sigmaMap_obj_base, homMk_base, Functor.comp_map,
-    sigmaMap_obj_fiber, objMk_fiber, homMk_fiber, preNatIso_hom_app_fiber, pre_comp,
-    Category.comp_id, heq_eq_eq]
-    symm
-    rw! (transparency := .default) (castMode := .all) [Functor.Groupoidal.id_fiber]
-    rw! (transparency := .default) (castMode := .all) [homMk_fiber, preNatIso_hom_app_fiber]
-    simp
-    rw! (transparency := .default) (castMode := .all) [homMk_fiber, Category.comp_id]
-    apply eqToHom_heq_eqToHom
-    rfl
-
 end
 
 set_option backward.isDefEq.respectTransparency false in
-def assoc : ∫ B ≅≅ ∫ sigma A B := .symm <| functorIsoFrom
-  (assocFib B) (assocHom B) (by simp) (by intro c₁ c₂ c₃ f g; exact assocHom_comp B f g)
-  (forget ⋙ forget) assocFibObj assocFibMap assocFibMap_id assocFibMap_comp
-  assocFib_comp_forget assocFibObj_assocFib_obj assocFibMap_assocFib_map
-  assocFib_forget_comp_forget_obj assocHom_app_comp_pre_map_assocFibMap
-  assocFib_comp_forget_comp_forget_obj forget_comp_forget_map_assocHom_app
-  assocFibMap_assocHom_app
+def assocInvBase : ∫ sigma A B ⥤ ∫ A where
+  obj x := objMk x.base x.fiber.base
+  map f := homMk f.base f.fiber.base
+  map_id x := by
+    apply Hom.ext
+    · rw [homMk_fiber, Functor.Groupoidal.id_fiber, Functor.Groupoidal.id_fiber,
+        base_eqToHom]
+      simp only [eqToHom_trans]
+    · rfl
+  map_comp f g := by
+    apply Hom.ext
+    · rw [homMk_fiber, Functor.Groupoidal.comp_fiber, ← heq_eq_eq, heq_eqToHom_comp_iff]
+      simp only [Functor.Groupoidal.comp_base, Functor.Groupoidal.comp_fiber,
+        homMk_fiber, homMk_base, heq_eqToHom_comp_iff]
+      have h1 : ∀ {c : Γ} {p q r : (sigma A B).obj c} (hp : p = q)
+          (k : q ⟶ r), (eqToHom hp ≫ k).base = eqToHom (congrArg base hp) ≫ k.base := by
+        rintro _ _ _ _ rfl _; simp
+      rw [h1, eqToHom_comp_heq_iff]
+      rfl
+    · rfl
+
+@[simp] lemma assocInvBase_obj_base (x : ∫ sigma A B) :
+    ((assocInvBase B).obj x).base = x.base := rfl
+
+@[simp] lemma assocInvBase_obj_fiber (x : ∫ sigma A B) :
+    ((assocInvBase B).obj x).fiber = x.fiber.base := rfl
+
+@[simp] lemma assocInvBase_map_base {x y : ∫ sigma A B} (f : x ⟶ y) :
+    ((assocInvBase B).map f).base = f.base := rfl
+
+@[simp] lemma assocInvBase_map_fiber {x y : ∫ sigma A B} (f : x ⟶ y) :
+    ((assocInvBase B).map f).fiber = f.fiber.base := rfl
+
+def assocInvFibObj (x : ∫ sigma A B) : B.obj ((assocInvBase B).obj x) :=
+  x.fiber.fiber
+
+set_option backward.isDefEq.respectTransparency false in
+lemma assocInvFibMap_aux {x y : ∫ sigma A B} (f : x ⟶ y) :
+    (B.map ((assocInvBase B).map f)).obj (assocInvFibObj B x) =
+    ((ι A y.base ⋙ B).map f.fiber.base).obj ((sigmaMap B f.base).obj x.fiber).fiber := by
+  dsimp only [assocInvFibObj, assocInvBase, sigmaMap_obj_fiber, Functor.comp_obj]
+  rw [homMk_eq_ιNatTrans_comp f, Functor.map_comp]
+  rfl
+
+def assocInvFibMap {x y : ∫ sigma A B} (f : x ⟶ y) :
+    (B.map ((assocInvBase B).map f)).obj (assocInvFibObj B x) ⟶ assocInvFibObj B y :=
+  eqToHom (assocInvFibMap_aux B f) ≫ f.fiber.fiber
+
+set_option backward.isDefEq.respectTransparency false in
+lemma assocInvFibMap_id (x : ∫ sigma A B) : assocInvFibMap B (𝟙 x) = eqToHom (by simp) := by
+  dsimp only [assocInvFibMap]
+  rw [← heq_eq_eq, eqToHom_comp_heq_iff]
+  have h : Hom.fiber (Hom.fiber (𝟙 x)) ≍ 𝟙 (x.fiber.fiber) := by
+    rw [Functor.Groupoidal.id_fiber, fiber_eqToHom]
+    exact eqToHom_heq_id_cod _ _ _
+  exact h.trans (eqToHom_heq_id_cod _ _ _).symm
+
+set_option backward.isDefEq.respectTransparency false in
+lemma assocInvFibMap_comp {x y z : ∫ sigma A B} (f : x ⟶ y) (g : y ⟶ z) :
+    assocInvFibMap B (f ≫ g) = eqToHom (by simp) ≫
+    (B.map ((assocInvBase B).map g)).map (assocInvFibMap B f) ≫ assocInvFibMap B g := by
+  dsimp only [assocInvFibMap]
+  simp only [Functor.map_comp, eqToHom_map, eqToHom_trans_assoc, Category.assoc]
+  rw [← heq_eq_eq, eqToHom_comp_heq_iff, heq_eqToHom_comp_iff]
+  have hB : B.map ((assocInvBase B).map g) =
+      B.map ((ιNatTrans g.base).app y.fiber.base) ⋙
+      B.map ((ι A z.base).map g.fiber.base) := by
+    rw [show (assocInvBase B).map g =
+        (ιNatTrans g.base).app y.fiber.base ≫ (ι A z.base).map g.fiber.base from
+      homMk_eq_ιNatTrans_comp g, Functor.map_comp]
+    rfl
+  have hR := Functor.congr_hom hB f.fiber.fiber
+  dsimp only [Functor.comp_map] at hR
+  have hL : Hom.fiber (Hom.fiber (f ≫ g)) ≍
+      (B.map ((ι A z.base).map g.fiber.base)).map
+        ((B.map ((ιNatTrans g.base).app y.fiber.base)).map f.fiber.fiber) ≫
+      g.fiber.fiber := by
+    rw [Functor.Groupoidal.comp_fiber]
+    refine (fiber_eqToHom_comp_heq ..).trans ?_
+    rw [Functor.Groupoidal.comp_fiber]
+    refine (eqToHom_comp_heq _ _).trans ?_
+    have hmf : Hom.fiber (((sigma A B).map g.base).map f.fiber) =
+        eqToHom (sigmaMap_map_fiber_aux B g.base) ≫
+        (B.map ((ιNatTrans g.base).app y.fiber.base)).map f.fiber.fiber :=
+      sigmaMap_map_fiber B g.base
+    rw [hmf, Functor.map_comp, eqToHom_map, Category.assoc]
+    exact eqToHom_comp_heq _ _
+  have hcomp :
+      (B.map ((assocInvBase B).map g)).map f.fiber.fiber ≍
+      (B.map ((ι A z.base).map g.fiber.base)).map
+        ((B.map ((ιNatTrans g.base).app y.fiber.base)).map f.fiber.fiber) := by
+    rw [hR]
+    exact (eqToHom_comp_heq _ _).trans (comp_eqToHom_heq _ _)
+  have hsrc : (B.map ((ι A z.base).map g.fiber.base)).obj
+      ((B.map ((ιNatTrans g.base).app y.fiber.base)).obj
+        (((ι A y.base ⋙ B).map f.fiber.base).obj ((sigmaMap B f.base).obj x.fiber).fiber)) =
+      (B.map ((assocInvBase B).map g)).obj
+        (((ι A y.base ⋙ B).map f.fiber.base).obj ((sigmaMap B f.base).obj x.fiber).fiber) :=
+    (Functor.congr_obj hB _).symm
+  have hmid : (B.map ((ι A z.base).map g.fiber.base)).obj
+      ((B.map ((ιNatTrans g.base).app y.fiber.base)).obj y.fiber.fiber) =
+      (B.map ((assocInvBase B).map g)).obj (assocInvFibObj B y) :=
+    (Functor.congr_obj hB y.fiber.fiber).symm
+  exact hL.trans (heq_comp hsrc hmid rfl hcomp.symm (eqToHom_comp_heq _ _).symm)
+
+def assocHomFunctor : ∫ B ⥤ ∫ sigma A B :=
+  Functor.Groupoidal.functorTo (forget ⋙ forget) assocFibObj
+    assocFibMap assocFibMap_id assocFibMap_comp
+
+def assocInvFunctor : ∫ sigma A B ⥤ ∫ B :=
+  Functor.Groupoidal.functorTo (assocInvBase B) (assocInvFibObj B)
+    (assocInvFibMap B) (assocInvFibMap_id B) (assocInvFibMap_comp B)
+
+set_option backward.isDefEq.respectTransparency false in
+def assoc : ∫ B ≅≅ ∫ sigma A B where
+  hom := assocHomFunctor B
+  inv := assocInvFunctor B
+  hom_inv_id := by
+    apply Functor.Groupoidal.FunctorTo.hext
+    · fapply CategoryTheory.Functor.ext
+      · intro x; rfl
+      · intro x y f; apply Hom.ext <;> simp [assocHomFunctor, assocInvFunctor]
+    · intro x; rfl
+    · intro x y f
+      simp only [Functor.comp_obj, Functor.comp_map, assocHomFunctor, assocInvFunctor,
+        Functor.Groupoidal.functorTo_obj_base, Functor.Groupoidal.functorTo_obj_fiber,
+        Functor.Groupoidal.functorTo_map_fiber, assocInvFibMap, eqToHom_comp_heq_iff]
+      exact (eqToHom_comp_heq _ _).trans HEq.rfl
+  inv_hom_id := by
+    apply Functor.Groupoidal.FunctorTo.hext
+    · rfl
+    · intro x; rfl
+    · intro x y f
+      fapply Hom.hext' rfl HEq.rfl HEq.rfl
+      · rfl
+      · simp only [Functor.comp_obj, Functor.comp_map, assocHomFunctor, assocInvFunctor,
+          Functor.Groupoidal.functorTo_obj_base, Functor.Groupoidal.functorTo_obj_fiber,
+          Functor.Groupoidal.functorTo_map_fiber]
+        dsimp only [assocFibMap, assocInvFibMap]
+        exact (eqToHom_comp_heq _ _).trans ((eqToHom_comp_heq _ _).trans HEq.rfl)
 
 lemma assoc_hom : (assoc B).hom = Functor.Groupoidal.functorTo (forget ⋙ forget) assocFibObj
     assocFibMap assocFibMap_id assocFibMap_comp :=
   rfl
 
-lemma assoc_hom_comp_forget : (assoc B).hom ⋙ forget = forget ⋙ forget := by
-  simp only [assoc_hom]
-  erw [Functor.Groupoidal.functorTo_forget]
+lemma assoc_inv : (assoc B).inv = Functor.Groupoidal.functorTo (assocInvBase B)
+    (assocInvFibObj B) (assocInvFibMap B) (assocInvFibMap_id B) (assocInvFibMap_comp B) :=
+  rfl
+
+lemma assoc_hom_comp_forget : (assoc B).hom ⋙ forget = forget ⋙ forget :=
+  rfl
 
 lemma assoc_inv_comp_forget_comp_forget : (assoc B).inv ⋙ forget ⋙ forget
     = Functor.Groupoidal.forget :=
-  calc _
-  _ = (assoc B).inv ⋙ (assoc B).hom ⋙ Functor.Groupoidal.forget := by
-    rw [assoc_hom_comp_forget]
-  _ = _ := by simp
+  rfl
 
 @[simp]
 lemma assoc_hom_obj_base (x) : ((assoc B).hom.obj x).base = x.base.base :=
@@ -495,52 +499,21 @@ lemma assoc_inv_obj_base_fiber (x) : ((assoc B).inv.obj x).base.fiber = x.fiber.
   rfl
 
 @[simp]
-lemma assoc_inv_obj_fiber (x) :  ((assoc B).inv.obj x).fiber = x.fiber.fiber :=
+lemma assoc_inv_obj_fiber (x) : ((assoc B).inv.obj x).fiber = x.fiber.fiber :=
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
-lemma assoc_inv_map_base_base {x y} (f : x ⟶ y) : ((assoc B).inv.map f).base.base = f.base := by
-  simp only [assoc, Functor.Iso.symm_inv, functorIsoFrom_hom_obj, sigma_obj, assocFib,
-    functorIsoFrom_hom_map, sigma_map, comp_base, pre_map_base, assocIso_hom_app_base_base,
-    ι_map_base, ι_obj_base]
-  erw [Category.comp_id]
+lemma assoc_inv_map_base_base {x y} (f : x ⟶ y) : ((assoc B).inv.map f).base.base = f.base :=
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma assoc_inv_map_base_fiber {x y} (f : x ⟶ y) : ((assoc B).inv.map f).base.fiber =
-    eqToHom (by simp) ≫ f.fiber.base := by
-  simp only [assoc, Functor.Iso.symm_inv, functorIsoFrom_hom_obj, sigma_obj, assocFib,
-    functorIsoFrom_hom_map, sigma_map, comp_base, assocIso_hom_app_base_base,
-    Functor.Groupoidal.comp_fiber, assocIso_hom_app_base_fiber, Functor.comp_obj,
-    CategoryTheory.Functor.map_id, Category.id_comp]
-  rw! (transparency := .default) [functorIsoFrom_hom_map]
-  simp only [comp_base, Functor.Groupoidal.comp_fiber, assocIso_hom_app_base_base,
-    assocHom, assocIso_hom_app_base_fiber, assocFib]
-  rw! (transparency := .default) [pre_map_base, ι_map_fiber]
-  simp
-  rw! (transparency := .default) [CategoryTheory.Functor.map_id]
-  rw! (transparency := .default) [Grpd.id_eq_id, CategoryTheory.Functor.id_map]
-  rw! (transparency := .default) [Category.id_comp, ← Category.assoc, eqToHom_trans]
+    f.fiber.base :=
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma assoc_inv_map_fiber {x y} (f : x ⟶ y) : ((assoc B).inv.map f).fiber =
-    eqToHom (by
-      simp only [assoc_inv_obj_fiber, sigma_map,
-        Functor.comp_map, sigmaMap_obj_fiber]
-      conv =>
-        rhs
-        rw! (transparency := .default)
-          [← Functor.comp_obj, ← Grpd.comp_eq_comp, ← Functor.map_comp]
-      rfl) ≫ f.fiber.fiber := by
-  simp only [assoc, Functor.Iso.symm_inv]
-  rw! (transparency := .default) [functorIsoFrom_hom_map]
-  simp [assocFib, assocHom]
-  rw! (transparency := .default) [CategoryTheory.Functor.map_id]
-  simp only [Category.id_comp]
+    eqToHom (assocInvFibMap_aux B f) ≫ f.fiber.fiber :=
   rfl
 
 set_option backward.isDefEq.respectTransparency false in
@@ -580,9 +553,9 @@ set_option backward.isDefEq.respectTransparency false in
 lemma assoc_comp_fiber {Δ : Type u₄} [Groupoid.{v₄} Δ] (σ : Δ ⥤ Γ) {x y} (f : x ⟶ y) :
     Hom.fiber (((assoc (pre A σ ⋙ B)).hom ⋙ map (eqToHom (sigma_naturality ..).symm) ⋙
     pre (sigma A B) σ).map f) ≍ Hom.fiber ((pre B (pre A σ) ⋙ (assoc B).hom).map f) := by
-  simp only [assoc_hom, Functor.comp_obj, sigma_obj, Functor.comp_map, sigma_map, pre_map_fiber,
-    map_map_fiber, Functor.Groupoidal.functorTo_obj_base, Functor.Groupoidal.forget_obj,
-    Functor.Groupoidal.functorTo_map_base, forget_map, Grpd.comp_eq_comp,
+  simp only [assoc_hom, Functor.comp_obj, Functor.comp_map, pre_map_fiber,
+    map_map_fiber, Functor.Groupoidal.functorTo_obj_base,
+    Functor.Groupoidal.functorTo_map_base, Grpd.comp_eq_comp,
     Functor.Groupoidal.functorTo_obj_fiber, assocFibObj, Functor.Groupoidal.functorTo_map_fiber,
     eqToHom_comp_heq_iff]
   rw [Grpd.eqToHom_app, Grpd.eqToHom_hom]
@@ -619,14 +592,6 @@ lemma assoc_comp {Δ : Type u₄} [Groupoid.{v₄} Δ] (σ : Δ ⥤ Γ) :
     · rw [← Functor.assoc, ι_comp_pre A σ x.base.base]
   · intro x y f
     apply assoc_comp_fiber B σ f
-
-lemma assoc_comp' {Δ : Type u₄} [Groupoid.{v₄} Δ] {σ : Δ ⥤ Γ} (Aσ) (eq : Aσ = σ ⋙ A) :
-    (sigma.assoc ((map (eqToHom eq) ⋙ pre A σ) ⋙ B)).hom ⋙
-    map (eqToHom (by subst eq; simp [sigma_naturality, map_id_eq])) ⋙ pre (sigma A B) σ =
-    (pre (pre A σ ⋙ B) (map (eqToHom eq)) ⋙ pre B (pre A σ)) ⋙ (sigma.assoc B).hom := by
-  subst eq
-  rw! [eqToHom_refl, map_id_eq]
-  simp [assoc_comp]
 
 end
 
@@ -698,18 +663,35 @@ def assoc : U.ext B ≅ U.ext (Sig.{v₁,v₂,u} B) :=
     eqToIso (by dsimp [U.ext, Sig]; rw [toCoreAsSmallEquiv.apply_symm_apply])
 
 set_option backward.isDefEq.respectTransparency false in
-set_option maxHeartbeats 400000 in
+private lemma assoc_comp_aux
+    {Γ Δ : Type (max u (max v₁ v₂ + 1))}
+    [Groupoid.{max u (max v₁ v₂ + 1)} Γ] [Groupoid.{max u (max v₁ v₂ + 1)} Δ]
+    {A : Γ ⥤ Grpd.{v₁, v₁}} (B : ∫ A ⥤ Grpd.{v₂, v₂}) (σ : Δ ⥤ Γ)
+    {Aσ : Δ ⥤ Grpd.{v₁, v₁}} (hA : Aσ = σ ⋙ A)
+    (w : ∫ Aσ ⥤ ∫ A) (hw : w = map (eqToHom hA) ⋙ pre A σ) :
+    (sigma.assoc (w ⋙ B)).hom ⋙
+    map (eqToHom (by subst hA hw; simp [eqToHom_refl, map_id_eq, sigma_naturality])) ⋙
+    pre (sigma A B) σ =
+    pre B w ⋙ (sigma.assoc B).hom := by
+  subst hA hw
+  have hm : ∀ (u : ∫ σ ⋙ A ⥤ ∫ A) (_hu : u = pre A σ)
+      (he : sigma (σ ⋙ A) (u ⋙ B) = σ ⋙ sigma A B),
+      (sigma.assoc (u ⋙ B)).hom ⋙ map (eqToHom he) ⋙ pre (sigma A B) σ =
+      pre B u ⋙ (sigma.assoc B).hom := by
+    rintro _ rfl _
+    exact sigma.assoc_comp B σ
+  exact hm _ (by rw [eqToHom_refl, map_id_eq]; rfl) _
+
+set_option backward.isDefEq.respectTransparency false in
 lemma assoc_comp : (assoc (U.substWk σ A σA eq ≫ B)).hom ≫ U.substWk σ (Sig.{v₁,v₂,u} B)
     (Sig.{v₁,v₂,u} (U.substWk σ A σA eq ≫ B)) (Sig_comp.{v₁,v₂,u} ..).symm =
     U.substWk (U.substWk σ A σA eq) B (U.substWk σ A σA eq ≫ B) rfl ≫ (assoc B).hom := by
-  dsimp [assoc]
-  simp only [Sig, SigAux, U.substWk_eq, eqToHom_refl, map_id_eq, Cat.of_α]
-  rw! (castMode := .all) [toCoreAsSmallEquiv_apply_comp_left]
-  rw! (castMode := .all) [toCoreAsSmallEquiv.apply_symm_apply]
-  rw! (castMode := .all) [toCoreAsSmallEquiv.apply_symm_apply]
-  rw! [U.substWk_eq]
-  simp only [pre_comp, Functor.id_comp]
-  apply sigma.assoc_comp' (toCoreAsSmallEquiv B) (σ := σ) (toCoreAsSmallEquiv σA)
+  subst eq
+  simp only [assoc, Sig, SigAux, Iso.trans_hom, eqToIso.hom, U.substWk_eq, eqToHom_refl,
+    map_id_eq, Functor.comp_id, Grpd.comp_eq_comp, Grpd.id_eq_id]
+  exact assoc_comp_aux.{v₁,v₂,u} (toCoreAsSmallEquiv B) σ
+    (toCoreAsSmallEquiv_apply_comp_left σ A)
+    (U.substWk σ A (σ ≫ A) rfl) (by rw [U.substWk_eq])
 
 set_option backward.isDefEq.respectTransparency false in
 lemma assoc_disp : (assoc B).hom ≫ U.disp (Sig.{v₁,v₂,u} B) = U.disp B ≫ U.disp A := by

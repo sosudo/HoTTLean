@@ -34,15 +34,15 @@ def groupoidalAsSmallFunctorToPGrpd :
   (by aesop_cat)
   (by aesop_cat)
 
-@[simp] def pGrpdToGroupoidalAsSmallFunctor_groupoidalAsSmallFunctorToPGrpd :
+@[simp] theorem pGrpdToGroupoidalAsSmallFunctor_groupoidalAsSmallFunctorToPGrpd :
     groupoidalAsSmallFunctorToPGrpd ⋙ pGrpdToGroupoidalAsSmallFunctor = 𝟭 _ :=
   rfl
 
-@[simp] def groupoidalAsSmallFunctorToPGrpd_pGrpdToGroupoidalAsSmallFunctor :
+@[simp] theorem groupoidalAsSmallFunctorToPGrpd_pGrpdToGroupoidalAsSmallFunctor :
     pGrpdToGroupoidalAsSmallFunctor ⋙ groupoidalAsSmallFunctorToPGrpd = 𝟭 _ :=
   rfl
 
-@[simp] def pGrpdToGroupoidalAsSmallFunctor_forget : pGrpdToGroupoidalAsSmallFunctor
+@[simp] theorem pGrpdToGroupoidalAsSmallFunctor_forget : pGrpdToGroupoidalAsSmallFunctor
     ⋙ Groupoidal.forget = PGrpd.forgetToGrpd :=
   rfl
 
@@ -89,8 +89,11 @@ variable {Γ Δ : Type u} [Groupoid Γ] [Groupoid Δ] (σ : Δ ⥤ Γ)
     {C : Type (v+1)} [LargeCategory.{v} C]
     {D : Type (v+1)} [LargeCategory.{v} D]
 
-def toCoreAsSmallEquiv : (Γ ⥤ coreAsSmall C) ≃ Γ ⥤ C :=
-  Core.functorToCoreEquiv.symm.trans functorToAsSmallEquiv
+def toCoreAsSmallEquiv : (Γ ⥤ coreAsSmall C) ≃ Γ ⥤ C where
+  toFun A := A ⋙ Core.inclusion (AsSmall C) ⋙ AsSmall.down
+  invFun A := Core.functorToCore (A ⋙ AsSmall.up)
+  left_inv _ := Core.comp_inclusion_injective rfl
+  right_inv _ := rfl
 
 theorem toCoreAsSmallEquiv_apply_comp_left (A : Γ ⥤ coreAsSmall C) :
     toCoreAsSmallEquiv (σ ⋙ A) = σ ⋙ toCoreAsSmallEquiv A := by
@@ -100,13 +103,13 @@ theorem toCoreAsSmallEquiv_apply_comp_right (A : Γ ⥤ coreAsSmall C) (F : C �
     toCoreAsSmallEquiv (A ⋙ coreAsSmallFunctor F) = toCoreAsSmallEquiv A ⋙ F := by
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
 theorem toCoreAsSmallEquiv_symm_apply_comp_left (A : Γ ⥤ C) :
-    toCoreAsSmallEquiv.symm (σ ⋙ A) = σ ⋙ toCoreAsSmallEquiv.symm A := by
-  dsimp only [toCoreAsSmallEquiv, Equiv.symm_trans_apply, Equiv.symm_symm, Grpd.comp_eq_comp]
-  erw [functorToAsSmallEquiv_symm_apply_comp_left, Core.functorToCoreEquiv_apply,
-    Core.functorToCore_comp_left]
-  rfl
+    toCoreAsSmallEquiv.symm (σ ⋙ A) = σ ⋙ toCoreAsSmallEquiv.symm A :=
+  Core.comp_inclusion_injective (show Core.functorToCore ((σ ⋙ A) ⋙ AsSmall.up) ⋙
+      Core.inclusion (AsSmall C) =
+      (σ ⋙ Core.functorToCore (A ⋙ AsSmall.up)) ⋙ Core.inclusion (AsSmall C) by
+    rw [Core.functorToCore_comp_inclusion, Functor.assoc, Functor.assoc,
+      Core.functorToCore_comp_inclusion])
 
 theorem toCoreAsSmallEquiv_symm_apply_comp_right (A : Γ ⥤ C) (F : C ⥤ D) :
     toCoreAsSmallEquiv.symm (A ⋙ F) = toCoreAsSmallEquiv.symm A ⋙ coreAsSmallFunctor F := by

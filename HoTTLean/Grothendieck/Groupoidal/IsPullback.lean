@@ -36,8 +36,6 @@ section
 
 variable {Γ : Type u} [Category.{v} Γ] (A : Γ ⥤ Grpd.{v₁,u₁})
 
--- TODO maybe revert this to the direct definition `toPGrpd'`
--- so that the style is consistent with `sec` and `ι`
 /--
 `toPGrpd` is the lift induced by the pullback property of `PGrpd`
        ∫(A) ------- toPGrpd ---------> PGrpd --------> PCat

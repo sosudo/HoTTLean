@@ -148,7 +148,7 @@ def isPullbackClassifierOfAsSmall :
     Functor.Groupoidal.forget (AsSmall.down ⋙ PGrpd.forgetToGrpd ⋙ AsSmall.up)
     (functorToAsSmallEquiv.symm A) :=
   Functor.IsPullback.Paste.ofRight
-    (by simp [functorToAsSmallEquiv, ← Functor.assoc, ← toPGrpd_forgetToGrpd]; rfl)
+    (by simp [functorToAsSmallEquiv, ← Functor.assoc]; rfl)
     (by rfl) isPullbackAsSmall
     (isPullbackClassifier A)
 
@@ -193,14 +193,9 @@ def isPullbackClassifierOfCoreAsSmall (A : Γ ⟶ Ty) :
     Functor.IsPullback (var A) forget tp (toCoreAsSmallEquiv.symm (toCoreAsSmallEquiv A)) :=
   Functor.IsPullback.Paste.ofRight' (so := toCoreAsSmallEquiv.symm (toCoreAsSmallEquiv A))
   (by
-    dsimp [functorToAsSmallEquiv]
-    convert_to (toPGrpd (toCoreAsSmallEquiv A) ⋙ forgetToGrpd) ⋙ AsSmall.up = _
-    · apply CategoryTheory.Functor.ext
-      · intros X Y f
-        simp
-      · intro x; rfl
-    · erw [toPGrpd_forgetToGrpd, Core.functorToCoreEquiv_apply, Core.functorToCore_comp_inclusion,
-        Functor.assoc])
+    dsimp [functorToAsSmallEquiv, toCoreAsSmallEquiv]
+    rw [Core.functorToCore_comp_inclusion, Functor.assoc]
+    rfl)
   (isPullbackClassifierOfAsSmall (toCoreAsSmallEquiv A))
   (by
     dsimp [Ctx.coreAsSmallFunctor, Grpd.homOf]
@@ -208,9 +203,10 @@ def isPullbackClassifierOfCoreAsSmall (A : Γ ⟶ Ty) :
   isPullbackCoreAsSmall (var A)
   (by
     apply (isPullbackCoreAsSmall).lift_uniq
-    · simp only [U.var, toCoreAsSmallEquiv, Equiv.symm_trans_apply, Equiv.symm_symm]
-      erw [Core.functorToCoreEquiv_apply, Core.functorToCore_comp_inclusion]
-      rfl
+    · change Core.functorToCore (toPGrpd (toCoreAsSmallEquiv A) ⋙ AsSmall.up) ⋙
+          Core.inclusion (AsSmall PGrpd) =
+          toPGrpd (toCoreAsSmallEquiv A) ⋙ AsSmall.up
+      rw [Core.functorToCore_comp_inclusion]
     · rw [U.var, ← toCoreAsSmallEquiv_symm_apply_comp_left,
         ← toCoreAsSmallEquiv_symm_apply_comp_right, toPGrpd_forgetToGrpd])
 

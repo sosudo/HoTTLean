@@ -150,6 +150,19 @@ lemma snd_mk (A : Γ ⟶ M.Ty) (B : M.ext A ⟶ X) :
   rw! [UvPoly.Equiv.snd'_mk' (P := M.uvPolyTp)]
   rfl
 
+lemma snd_mk_eqToHom (A : Γ ⟶ M.Ty) (B : M.ext A ⟶ X) :
+    snd M (mk M A B) = eqToHom (by rw [fst_mk]) ≫ B := by
+  have h : ∀ (A' : Γ ⟶ M.Ty) (eq : fst M (mk M A B) = A') (hA : A' = A),
+      snd M (mk M A B) A' eq = eqToHom (by rw [hA]) ≫ B := by
+    rintro _ eq rfl
+    simp [snd_mk M A B]
+  exact h _ rfl (fst_mk M A B)
+
+lemma snd_congr_eq (AB : Γ ⟶ M.Ptp.obj X) {A : Γ ⟶ M.Ty} (eq : fst M AB = A) :
+    snd M AB A eq = eqToHom (by rw [eq]) ≫ snd M AB := by
+  subst eq
+  simp
+
 section
 variable {Δ : Ctx} {σ : Δ ⟶ Γ} {AB : Γ ⟶ M.Ptp.obj X}
 
@@ -366,7 +379,6 @@ structure PolymorphicPi (U0 U1 U2 : StructuredUniverse R) where
   lam : U0.Ptp.obj U1.Tm ⟶ U2.Tm
   Pi_pullback : IsPullback lam (U0.Ptp.map U1.tp) U2.tp Pi
 
-set_option linter.dupNamespace false in
 /-- A universe `U` has Π-type structure. This is the data of a pullback square
 ```
        lam
@@ -630,8 +642,12 @@ lemma lamApp_lift {Γ : Ctx} (f : Γ ⟶ U2.Tm) (AB : Γ ⟶ U0.Ptp.obj U1.Ty)
     (f_tp : f ≫ U2.tp = PiApp P AB) :
     lamApp P (lift P f AB f_tp) = f := by
   simp only [lamApp, TypeCat.hom_ofHom, TypeCat.Fun.coe_mk, lift]
-  rw! (castMode := .all) [PtpEquiv.fst_mk, PtpEquiv.snd_mk, P.unLam_tp, P.lam_unLam]
-  rfl
+  refine (P.lam_congr (PtpEquiv.fst_mk ..)
+    (by
+      have hs := congrArg (· ≫ U1.tp) (PtpEquiv.snd_mk_eqToHom U0 (PtpEquiv.fst U0 AB)
+        (P.unLam (PtpEquiv.snd U0 AB) f (by rw [← PiApp_apply]; exact f_tp)))
+      simpa [P.unLam_tp] using hs)
+    (PtpEquiv.snd_mk_eqToHom ..) rfl (P.unLam_tp ..)).trans (P.lam_unLam ..)
 
 lemma lift_Ptp_map_tp {Γ : Ctx} (f : Γ ⟶ U2.Tm) (AB : Γ ⟶ U0.Ptp.obj U1.Ty)
     (f_tp : f ≫ U2.tp = PiApp P AB) :
@@ -960,11 +976,11 @@ lemma lift_uniq {Γ : Ctx} (ab : Γ ⟶ U2.Tm) (AB : Γ ⟶ U0.Ptp.obj U1.Ty)
         simp only [pairApp, TypeCat.hom_ofHom, TypeCat.Fun.coe_mk, S.fst_pair]
       _ = S.fst (PtpEquiv.snd U0 AB) ab htp := by
         subst hl hr
-        rw! [compDomEquiv.dependent_eq, compDomEquiv.fst_tp]
-        rfl
+        exact S.fst_congr (compDomEquiv.fst_tp m)
+          (by rw [compDomEquiv.dependent_eq, PtpEquiv.snd_congr_eq]) rfl _ _
   · subst hr
     rw [compDomEquiv.dependent_mk, dependent_lift, compDomEquiv.dependent_eq]
-    · rw! [compDomEquiv.fst_tp]
+    · rw [PtpEquiv.snd_congr_eq]
       simp
     · exact (compDomEquiv.fst_tp m).symm
   · simp only [compDomEquiv.snd_mk, snd_lift]
@@ -974,8 +990,8 @@ lemma lift_uniq {Γ : Ctx} (ab : Γ ⟶ U2.Tm) (AB : Γ ⟶ U0.Ptp.obj U1.Ty)
         simp only [pairApp, TypeCat.hom_ofHom, TypeCat.Fun.coe_mk, S.snd_pair]
       _ = S.snd (PtpEquiv.snd U0 AB) ab htp := by
         subst hl hr
-        rw! [compDomEquiv.dependent_eq, compDomEquiv.fst_tp]
-        rfl
+        exact S.snd_congr (compDomEquiv.fst_tp m)
+          (by rw [compDomEquiv.dependent_eq, PtpEquiv.snd_congr_eq]) rfl _ _
 
 end ofUnstructured
 
@@ -1304,13 +1320,23 @@ def j : ii.toUnstructured.motiveCtx a a_tp ⟶ U2.Tm :=
   UvPoly.Equiv.snd' (toIUvPolyTm ii id a_tp C c_tp)
     (by rw [fst_toIUvPolyTm]; exact toExtIdPb'_flip ii a_tp)
 
+private lemma snd'_congr {E B Γ X : Ctx} {P : UvPoly R E B}
+    {pair₁ pair₂ : Γ ⟶ P @ X} (h : pair₁ = pair₂)
+    {pb f₁ g₁ f₂ g₂} (hf : f₁ = f₂ := by rfl) (hg : g₁ = g₂ := by rfl)
+    (H₁ : IsPullback (P := pb) f₁ g₁ (UvPoly.Equiv.fst pair₁) P.p)
+    (H₂ : IsPullback (P := pb) f₂ g₂ (UvPoly.Equiv.fst pair₂) P.p) :
+    UvPoly.Equiv.snd' pair₁ H₁ = UvPoly.Equiv.snd' pair₂ H₂ := by
+  subst h hf hg; rfl
+
 lemma j_tp : j ii id a_tp C c_tp ≫ U2.tp = C := by
   dsimp only [j]
   rw [← UvPoly.Equiv.snd'_comp_right]
   have hsnd : toIUvPolyTm ii id a_tp C c_tp ≫ ii.iUvPoly.functor.map U2.tp =
       toIUvPolyTy ii a_tp C :=
     id.weakPullback.lift_snd _ _ _
-  rw! (castMode := .all) [hsnd]
+  refine (snd'_congr hsnd rfl rfl _ (by
+    rw [UvPoly.Equiv.fst_mk']
+    exact toExtIdPb'_flip ii a_tp)).trans ?_
   exact UvPoly.Equiv.snd'_mk' a (toExtIdPb'_flip ii a_tp) C
 
 lemma reflSubst_j : ii.toUnstructured.reflInst a a_tp ≫ j ii id a_tp C c_tp = c := by
@@ -1333,7 +1359,9 @@ lemma reflSubst_j : ii.toUnstructured.reflInst a a_tp ≫ j ii id a_tp C c_tp = 
       have hfst : toIUvPolyTm ii id a_tp C c_tp ≫ ii.verticalNatTrans.app U2.Tm =
           toUvPolyIdTm a c :=
         id.weakPullback.lift_fst _ _ _
-      rw! (castMode := .all) [hfst]
+      refine (snd'_congr hfst rfl rfl _ (by
+        rw [UvPoly.Equiv.fst_mk']
+        exact idPb U0 a)).trans ?_
       exact UvPoly.Equiv.snd'_mk' a (idPb U0 a) c
 
 omit [R.HasPullbacks] [ChosenTerminal Ctx] [R.HasObjects]
@@ -1380,7 +1408,12 @@ lemma comp_j [id.IsCoherent] {Δ : Ctx} (σ : Δ ⟶ Γ) :
       (c := σ ≫ c) (by simp [c_tp, PolymorphicIdIntro.reflInst_comp_motiveSubst_assoc]) =
     ii.toUnstructured.motiveSubst σ a a_tp rfl ≫ j ii id a_tp C c_tp := by
   dsimp only [j]
-  rw! (castMode := .all) [toIUvPolyTm_comp_left ii id a_tp C c_tp σ]
+  have hcomp := toIUvPolyTm_comp_left ii id a_tp C c_tp σ
+  trans UvPoly.Equiv.snd' (σ ≫ toIUvPolyTm ii id a_tp C c_tp)
+      (by
+        rw [UvPoly.Equiv.fst_comp_left, fst_toIUvPolyTm]
+        exact toExtIdPb'_flip ii (A := σ ≫ A) (by simp [a_tp]))
+  · exact snd'_congr hcomp rfl rfl _ _
   rw [UvPoly.Equiv.snd'_comp_left (toIUvPolyTm ii id a_tp C c_tp)
     (by rw [fst_toIUvPolyTm]; exact toExtIdPb'_flip ii a_tp) σ
     (by rw [fst_toIUvPolyTm]; exact toExtIdPb'_flip ii (A := σ ≫ A) (by simp [a_tp]))]
@@ -1594,8 +1627,7 @@ lemma lift_fst' :
     rw [ie.reflSubst_jElim]
     dsimp [reflCase]
     have hfst := fst_eq_fst toUvPolyIdTm_uvPolyIdTp
-    rw! (castMode := .all) [hfst]
-    rfl
+    exact toUnstructured.snd'_congr rfl rfl hfst _ _
 
 lemma lift_snd' :
     lift ie toUvPolyIdTm_uvPolyIdTp ≫

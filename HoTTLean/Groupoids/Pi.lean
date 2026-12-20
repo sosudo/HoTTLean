@@ -1,7 +1,6 @@
 import HoTTLean.Groupoids.Sigma
 import HoTTLean.ForMathlib.CategoryTheory.Whiskering
 import HoTTLean.ForMathlib.CategoryTheory.NatTrans
-import HoTTLean.ForMathlib.CategoryTheory.MorphismProperty.WideSubcategory
 
 universe v u v₁ u₁ v₂ u₂ v₃ u₃
 
@@ -9,123 +8,67 @@ noncomputable section
 
 namespace CategoryTheory
 
-lemma Pseudofunctor.StrongTrans.ext {C D : Type*} [Bicategory C] [Bicategory D]
-    {F G : Pseudofunctor C D} (α α' : F ⟶ G) (happ : ∀ x, α.app x = α'.app x)
-    (hnaturality : ∀ {x y} (f : x ⟶ y), (α.naturality f).hom ≫ eqToHom (by rw [happ]) =
-      eqToHom (by rw [happ]) ≫ (α'.naturality f).hom) :
-      α = α' := by
-  rcases α with ⟨app, naturality⟩
-  rcases α' with ⟨app', naturality'⟩
-  congr!
-  · ext
-    apply happ
-  · apply fun_hext
-    · rfl
-    · apply fun_hext
-      · rfl
-      · rfl
-      · aesop
-    · aesop
-
 section
 variable {A B : Type*} [Category A] [Category B] (F : B ⥤ A)
 
-def IsSection : ObjectProperty (A ⥤ B) := fun s => s ⋙ F = Functor.id A
+/-- A strict section of a functor `F : B ⥤ A`. -/
+@[ext]
+structure SectionObj where
+  toFunctor : A ⥤ B
+  comp_eq : toFunctor ⋙ F = 𝟭 A
 
-def IsOverId : MorphismProperty ((IsSection F).FullSubcategory) :=
-  fun s t α => Functor.whiskerRight α.hom F = eqToHom s.property ≫ 𝟙 (𝟭 A) ≫ eqToHom t.property.symm
+/-- A vertical natural transformation between strict sections of `F : B ⥤ A`. -/
+@[ext]
+structure SectionHom {F : B ⥤ A} (s t : SectionObj F) where
+  natTrans : s.toFunctor ⟶ t.toFunctor
+  map_app : ∀ a : A, F.map (natTrans.app a) =
+    eqToHom (by
+      have hs := Functor.congr_obj s.comp_eq a
+      have ht := Functor.congr_obj t.comp_eq a
+      simpa using hs.trans ht.symm)
 
-set_option backward.isDefEq.respectTransparency false in
-instance : (IsOverId F).IsMultiplicative where
-  id_mem := by
-    intro s
-    simp only [IsOverId, Category.id_comp, eqToHom_trans, eqToHom_refl]
-    erw [Functor.whiskerRight_id]
-    rfl
-  comp_mem := by
-    intro s0 s1 s2 α β hα hβ
-    simp only [IsOverId]
-    erw [Functor.whiskerRight_comp, hα, hβ]
-    simp
+abbrev Section := SectionObj F
 
-abbrev Section := (IsOverId F).WideSubcategory
+instance : Category (Section F) where
+  Hom s t := SectionHom s t
+  id s := ⟨𝟙 s.toFunctor, fun a => by simp⟩
+  comp α β := ⟨α.natTrans ≫ β.natTrans, fun a => by
+    simp [α.map_app, β.map_app]⟩
+  id_comp _ := by ext; simp
+  comp_id _ := by ext; simp
+  assoc _ _ _ := by ext; simp
 
-abbrev Section.ι : Section F ⥤ (A ⥤ B) :=
-  MorphismProperty.wideSubcategoryInclusion _ ⋙ ObjectProperty.ι (IsSection F)
+@[simp] lemma Section.id_natTrans (s : Section F) :
+    (𝟙 s : s ⟶ s).natTrans = 𝟙 s.toFunctor := rfl
+
+@[simp] lemma Section.comp_natTrans {s t u : Section F} (α : s ⟶ t) (β : t ⟶ u) :
+    (α ≫ β).natTrans = α.natTrans ≫ β.natTrans := rfl
+
+@[simps]
+def Section.ι : Section F ⥤ (A ⥤ B) where
+  obj s := s.toFunctor
+  map α := α.natTrans
 
 end
 
 instance {A B : Type*} [Category A] [Groupoid B] (F : B ⥤ A) :
-    IsGroupoid ((IsSection F).FullSubcategory) :=
-  InducedCategory.isGroupoid (A ⥤ B) (ObjectProperty.ι _).obj
-
-set_option backward.isDefEq.respectTransparency false in
-instance {A B : Type*} [Category A] [Groupoid B] (F : B ⥤ A) :
     IsGroupoid (Section F) where
-  all_isIso {x y} f := {
-    out := ⟨⟨ CategoryTheory.inv f.1,
-      by
-        simp only [IsOverId, Category.id_comp, eqToHom_trans, Set.mem_ofPred_eq]
-        change Functor.whiskerRight ((ObjectProperty.ι (IsSection F)).map (inv f.1)) F = _
-        rw [Functor.map_inv, ← Functor.inv_whiskerRight]
-        change inv (Functor.whiskerRight f.1.hom F) = _
-        rw! [f.2]
-        simp only [Category.id_comp, eqToHom_trans, inv_eqToHom]⟩,
-      by apply MorphismProperty.WideSubcategory.hom_ext; simp,
-      by apply MorphismProperty.WideSubcategory.hom_ext; simp⟩
-  }
+  all_isIso {s t} f := by
+    have : IsIso f.natTrans := inferInstance
+    refine ⟨⟨⟨inv f.natTrans, fun a => ?_⟩, ?_, ?_⟩⟩
+    · have hf := f.map_app a
+      have hinv : (inv f.natTrans).app a = inv (f.natTrans.app a) := by
+        apply IsIso.eq_inv_of_hom_inv_id
+        simp
+      rw [hinv, Functor.map_inv]
+      apply IsIso.inv_eq_of_hom_inv_id
+      rw [hf, eqToHom_trans, eqToHom_refl]
+    · apply SectionHom.ext; exact IsIso.hom_inv_id f.natTrans
+    · apply SectionHom.ext; exact IsIso.inv_hom_id f.natTrans
 
 instance Section.groupoid {A B : Type*} [Category A] [Groupoid B] (F : B ⥤ A) :
     Groupoid (Section F) :=
   Groupoid.ofIsGroupoid
-
-namespace ObjectProperty
-
-lemma ι_mono {T C : Type u} [Category.{v} C] [Category.{v} T]
-    {Z : C → Prop} (f g : T ⥤ FullSubcategory Z)
-    (e : f ⋙ ι Z = g ⋙ ι Z) : f = g := by
-  apply CategoryTheory.Functor.ext_of_iso _ _ _
-  · exact Functor.fullyFaithfulCancelRight (ι Z) (eqToIso e)
-  · intro X
-    ext
-    exact Functor.congr_obj e X
-  · intro X
-    apply (ι Z).map_injective
-    simp only [Functor.fullyFaithfulCancelRight_hom_app, Functor.map_preimage,
-      eqToIso.hom, eqToHom_map, eqToHom_app, Functor.comp_obj]
-
-end ObjectProperty
-
-local instance {G : Type*} [Groupoid G] (P : ObjectProperty G) :
-    Groupoid (P.FullSubcategory) :=
-  InducedCategory.groupoid G (ObjectProperty.ι _).obj
-
-instance Grpd.ι_mono (G : Grpd) (P : ObjectProperty G) : Mono (Grpd.homOf (ObjectProperty.ι P)) :=
-  ⟨ fun _ _ e => ObjectProperty.ι_mono _ _ e ⟩
-
-lemma Grpd.ObjectProperty.FullSubcategory.congr {A A' : Grpd.{v,u}} (hA : A ≍ A')
-    (P : ObjectProperty A) (P' : ObjectProperty A') (hP : P ≍ P')
-    (a : A) (a' : A') (ha : a ≍ a') (ha : P a) (ha' : P' a') :
-    (⟨ a, ha ⟩ : P.FullSubcategory) ≍ (⟨ a', ha' ⟩ : P'.FullSubcategory) := by
-  subst hA ha hP
-  rfl
-
-lemma Grpd.ObjectProperty.FullSubcategory.hext {A A' : Grpd.{v,u}} (hA : A ≍ A')
-    (P : ObjectProperty A) (P' : ObjectProperty A') (hP : P ≍ P')
-    (p : P.FullSubcategory) (p' : P'.FullSubcategory)
-    (hp : p.obj ≍ p'.obj) : p ≍ p' := by
-  cases p; cases p'
-  subst hA hP hp
-  rfl
-
-lemma Grpd.MorphismProperty.WideSubcategory.hext {A A' : Grpd.{v,u}} (hA : A ≍ A')
-    (P : MorphismProperty A) (P' : MorphismProperty A') (hP : P ≍ P')
-    [P.IsMultiplicative] [P'.IsMultiplicative]
-    (p : P.WideSubcategory) (p' : P'.WideSubcategory)
-    (hp : p.obj ≍ p'.obj) : p ≍ p' := by
-  cases p; cases p'
-  subst hA hP hp
-  rfl
 
 end CategoryTheory
 
@@ -193,146 +136,6 @@ lemma conjugating_map {x y : Γ} (f : x ⟶ y) {s1 s2 : A.obj x ⥤ B.obj x} (h 
     {x y} (f : x ⟶ y) : conjugating (σ ⋙ A) (σ ⋙ B) f = conjugating A B (σ.map f) := by
   simp [conjugating]
 
-def conjugatingObjNatTransEquiv' {x y : Γ} (f : x ⟶ y) (S) (T) :
-    ((Grpd.Functor.iso A f).inv ⋙ S ⋙ (Grpd.Functor.iso B f).hom ⟶ T) ≃
-    (S ⋙ (Grpd.Functor.iso B f).hom ⟶ (Grpd.Functor.iso A f).hom ⋙ T) where
-  toFun η := eqToHom (by simp) ≫ whiskerLeft (Grpd.Functor.iso A f).hom η
-  invFun η := whiskerLeft (Grpd.Functor.iso A f).inv η ≫ eqToHom (by simp)
-  left_inv η := by
-    simp only [whiskerLeft_comp, whiskerLeft_eqToHom, whiskerLeft_twice, associator_eq,
-      CategoryTheory.Iso.refl_inv, CategoryTheory.Iso.refl_hom, Category.comp_id, Category.assoc,
-      ← heq_eq_eq, eqToHom_comp_heq_iff]
-    rw! (transparency := .default) [Category.id_comp, comp_eqToHom_heq_iff]
-    apply Functor.Iso.whiskerLeft_inv_hom_heq
-  right_inv η := by
-    simp only [whiskerLeft_comp, whiskerLeft_twice, associator_eq, CategoryTheory.Iso.refl_inv,
-      CategoryTheory.Iso.refl_hom, Category.comp_id, whiskerLeft_eqToHom, Category.assoc, ←
-      heq_eq_eq, eqToHom_comp_heq_iff]
-    rw! (transparency := .default) [Category.id_comp, comp_eqToHom_heq_iff]
-    apply Functor.Iso.whiskerLeft_hom_inv_heq
-
-@[simp]
-lemma conjugatingObjNatTransEquiv'_id (x : Γ) (S) (T) (g) :
-    conjugatingObjNatTransEquiv' A B (𝟙 x) S T g =
-    eqToHom (by simp) ≫ g ≫ eqToHom (by simp) := by
-  ext
-  change (eqToHom _ ≫ whiskerLeft (Grpd.Functor.iso A (𝟙 x)).hom g).app _ = _
-  simp [Grpd.Functor.iso_id]
-
-lemma conjugatingObjNatTransEquiv'_comp {x y z : Γ} (f1 : x ⟶ y) (f2 : y ⟶ z) (S) (T) (g) :
-    conjugatingObjNatTransEquiv' A B (f1 ≫ f2) S T g =
-    eqToHom (by simp [Grpd.Functor.iso, ← Grpd.comp_eq_comp]) ≫
-    (A.map f1 ⋙ A.map f2).whiskerLeft g ≫
-    eqToHom (by simp [Grpd.Functor.iso, ← Grpd.comp_eq_comp]) := by
-  dsimp only [conjugatingObjNatTransEquiv', Equiv.coe_fn_mk]
-  simp [Grpd.Functor.iso, Grpd.functorIsoOfIso]
-  rw! [Functor.map_comp A f1 f2]
-  simp
-
-lemma whiskerLeft_map_comp {x y z : Γ} (f1 : x ⟶ y) (f2 : y ⟶ z)
-    (T1 T2 : (A.obj z) ⥤ (B.obj z))
-    (g12 : T1 ⟶ T2) :
-    whiskerLeft (A.map (f1 ≫ f2)) g12 =
-    eqToHom (by simp) ≫ (A.map f1 ⋙ A.map f2).whiskerLeft g12 ≫ eqToHom (by simp) := by
-  aesop_cat
-
-lemma Functor.id_whiskerLeft {A B C D : Type*} [Category A] [Category B] [Category C] [Category D]
-    {H0 H1 : C ⥤ D} (α : H0 ⟶ H1) :
-    whiskerLeft (𝟭 C) α = α :=
-  rfl
-
-lemma Functor.comp_whiskerLeft {A B C D : Type*} [Category A] [Category B] [Category C] [Category D]
-    (F : A ⥤ B) (G : B ⥤ C) {H0 H1 : C ⥤ D} (α : H0 ⟶ H1) :
-    whiskerLeft (F ⋙ G) α = whiskerLeft F (whiskerLeft G α) :=
-  rfl
-
-lemma Functor.whiskerRight_whiskerLeft {A B C D : Type*} [Category A] [Category B] [Category C]
-    [Category D] (F : A ⥤ B) (G0 G1 : B ⥤ C) (H : C ⥤ D) (α : G0 ⟶ G1) :
-    whiskerRight (whiskerLeft F α) H = whiskerLeft F (whiskerRight α H) := by
-  rfl
-
-theorem whiskerLeft_twice' {A B C D : Type*} [Category A] [Category B] [Category C] [Category D]
-    (F : A ⥤ B) (G : B ⥤ C) {H K : C ⥤ D} (α : H ⟶ K) :
-    whiskerLeft F (whiskerLeft G α) =
-    whiskerLeft (F ⋙ G) α :=
-  rfl
-
-set_option backward.isDefEq.respectTransparency false in
-lemma conjugatingObjNatTransEquiv'_comp' {x y z : Γ} (f1 : x ⟶ y) (f2 : y ⟶ z)
-    (S0 : (A.obj x) ⥤ (B.obj x))
-    (S1 : (A.obj y) ⥤ (B.obj y))
-    (S2 : (A.obj z) ⥤ (B.obj z))
-    (g01 : A.map (CategoryTheory.inv f1) ⋙ S0 ⋙ B.map f1 ⟶ S1)
-    (g12 : A.map (CategoryTheory.inv f2) ⋙ S1 ⋙ B.map f2 ⟶ S2)
-    (g02 : A.map (CategoryTheory.inv (f1 ≫ f2)) ⋙ S0 ⋙ B.map (f1 ≫ f2) ⟶ S2)
-    (h : g02 = eqToHom (by simp [← Grpd.comp_eq_comp]) ≫
-      Functor.whiskerRight (Functor.whiskerLeft (A.map (CategoryTheory.inv f2)) g01) (B.map f2) ≫
-      eqToHom (by simp [← Grpd.comp_eq_comp]) ≫ g12) :
-    conjugatingObjNatTransEquiv' A B (f1 ≫ f2) S0 S2 g02 =
-    eqToHom (by simp [← Grpd.comp_eq_comp, Grpd.Functor.iso]) ≫
-    (whiskerRight (conjugatingObjNatTransEquiv' A B f1 S0 S1 g01) (B.map f2)) ≫
-    (whiskerLeft (A.map f1) (conjugatingObjNatTransEquiv' A B f2 S1 S2 g12)) ≫
-    eqToHom (by simp [← Grpd.comp_eq_comp, Grpd.Functor.iso]) := by
-  subst h
-  simp only [Grpd.Functor.iso,
-       conjugatingObjNatTransEquiv', eqToHom_refl,
-    Category.id_comp, Equiv.coe_fn_mk, whiskerLeft_comp, whiskerLeft_eqToHom, eqToHom_trans_assoc,
-    whiskerRight_comp, eqToHom_whiskerRight, whiskerLeft_twice, associator_eq,
-    CategoryTheory.Iso.refl_inv, CategoryTheory.Iso.refl_hom, Category.comp_id, Category.assoc] at *
-  dsimp only [Grpd.functorIsoOfIso, Functor.mapIso, asIso] at *
-  erw [Category.id_comp]
-  rw [whiskerLeft_map_comp, whiskerLeft_map_comp]
-  simp only [← Category.assoc, eqToHom_trans]
-  congr 2
-  rw [Functor.comp_whiskerLeft, Functor.whiskerRight_whiskerLeft, Functor.whiskerRight_whiskerLeft,
-    whiskerLeft_twice' (A.map f2)]
-  simp only [← Grpd.comp_eq_comp]
-  rw! (castMode := .all) [← Functor.map_comp A f2, IsIso.hom_inv_id,
-    CategoryTheory.Functor.map_id, Grpd.id_eq_id]
-  simp only [Functor.id_whiskerLeft, Grpd.comp_eq_comp, Category.assoc, eqToHom_trans, eqToHom_refl,
-    Category.comp_id, ← heq_eq_eq, heq_eqToHom_comp_iff, heq_comp_eqToHom_iff,
-    eqToHom_comp_heq_iff]
-  congr 1
-  · simp [← Grpd.comp_eq_comp]
-  · simp [← Grpd.comp_eq_comp]
-  · simp
-
-def conjugatingObjNatTransEquiv₁ {x y : Γ} (f : x ⟶ y) (S) (T) :
-    (A.map (inv f) ⋙ S ⋙ B.map f ⟶ T) ≃
-    (S ⋙ B.map f ≅ A.map f ⋙ T) := (conjugatingObjNatTransEquiv' A B f S T).trans
-    (Groupoid.isoEquivHom (S ⋙ B.map f) (A.map f ⋙ T)).symm
-
-set_option backward.isDefEq.respectTransparency false in
-@[simp]
-lemma conjugatingObjNatTransEquiv₁_id_inv {x : Γ} (S) (T)
-    (g : A.map (inv (𝟙 x)) ⋙ S ⋙ B.map (𝟙 x) ⟶ T) :
-    (conjugatingObjNatTransEquiv₁ A B (𝟙 x) S T g).inv =
-    eqToHom (by simp) ≫ CategoryTheory.inv g ≫ eqToHom (by simp) := by
-  dsimp only [conjugatingObjNatTransEquiv₁, Equiv.trans_apply]
-  erw [conjugatingObjNatTransEquiv'_id]
-  simp [Groupoid.isoEquivHom]
-
-set_option backward.isDefEq.respectTransparency false in
-lemma conjugatingObjNatTransEquiv₁_comp_inv {x y z : Γ} (f1 : x ⟶ y) (f2 : y ⟶ z)
-      (S0 : (A.obj x) ⥤ (B.obj x))
-      (S1 : (A.obj y) ⥤ (B.obj y))
-      (S2 : (A.obj z) ⥤ (B.obj z))
-      (g01 : A.map (inv f1) ⋙ S0 ⋙ B.map f1 ⟶ S1)
-      (g12 : A.map (inv f2) ⋙ S1 ⋙ B.map f2 ⟶ S2)
-      (g02 : A.map (inv (f1 ≫ f2)) ⋙ S0 ⋙ B.map (f1 ≫ f2) ⟶ S2)
-      (h : g02 = eqToHom (by simp [← Grpd.comp_eq_comp]) ≫
-      Functor.whiskerRight (Functor.whiskerLeft (A.map (CategoryTheory.inv f2)) g01) (B.map f2) ≫
-      eqToHom (by simp [← Grpd.comp_eq_comp]) ≫ g12) :
-      (conjugatingObjNatTransEquiv₁ A B (f1 ≫ f2) S0 S2 g02).inv =
-      eqToHom (by simp [← Grpd.comp_eq_comp]) ≫
-      whiskerLeft (A.map f1) (conjugatingObjNatTransEquiv₁ A B f2 S1 S2 g12).inv ≫
-      whiskerRight ((conjugatingObjNatTransEquiv₁ A B f1 S0 S1 g01).inv) (B.map f2) ≫
-      eqToHom (by simp [← Grpd.comp_eq_comp]) := by
-  dsimp [conjugatingObjNatTransEquiv₁]
-  erw [conjugatingObjNatTransEquiv'_comp' A B f1 f2 S0 S1 S2 g01 g12 g02 h]
-  simp [Groupoid.isoEquivHom]
-  rfl
-
 end
 
 namespace Section
@@ -342,264 +145,375 @@ variable {Γ : Type u₂} [Groupoid.{v₂} Γ] {A : Γ ⥤ Grpd.{u₁,u₁}}
 
 def functorObj (x : Γ) : Grpd.{u₁,u₁} := Grpd.of (Section (φ.app x))
 
-def obj_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
+theorem obj_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
     {F : A ⟶ B} {F' : A' ⟶ B'} (hF : F ≍ F') (x : Section F) (x' : Section F')
-    (hx : x.obj.obj ≍ x'.obj.obj) : x ≍ x' := by
-  aesop
+    (hx : x.toFunctor ≍ x'.toFunctor) : x ≍ x' := by
+  subst hA hB hF
+  exact heq_of_eq (SectionObj.ext (eq_of_heq hx))
 
-def hom_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
+theorem hom_hext {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
     {F : A ⟶ B} {F' : A' ⟶ B'} (hF : F ≍ F') {x y : Section F} {x' y' : Section F'}
     {f : x ⟶ y} {f' : x' ⟶ y'} (hx : x ≍ x')
-    (hy : y ≍ y') (hf : f.1 ≍ f'.1) :
+    (hy : y ≍ y') (hf : f.natTrans ≍ f'.natTrans) :
     f ≍ f' := by
   subst hA hB hF hx hy
-  simp at *
-  apply MorphismProperty.WideSubcategory.hom_ext
-  apply hf
+  exact heq_of_eq (SectionHom.ext (eq_of_heq hf))
 
-def hom_hext' {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
+theorem hom_hext' {A A' : Grpd.{u₁,u₁}} (hA : A ≍ A') {B B' : Grpd.{u₁,u₁}} (hB : B ≍ B')
     {F : A ⟶ B} {F' : A' ⟶ B'} (hF : F ≍ F') {x y : Section F} {x' y' : Section F'}
     {f : x ⟶ y} {f' : x' ⟶ y'} (hx : x ≍ x')
-    (hy : y ≍ y') (hf : ∀ k k', k ≍ k' → f.1.hom.app k ≍ f'.1.hom.app k') :
+    (hy : y ≍ y') (hf : ∀ k k', k ≍ k' → f.natTrans.app k ≍ f'.natTrans.app k') :
     f ≍ f' := by
   subst hA hB hF hx hy
-  simp at *
-  apply MorphismProperty.WideSubcategory.hom_ext
-  apply InducedCategory.hom_ext
-  apply NatTrans.ext
-  ext
-  apply hf
+  refine heq_of_eq (SectionHom.ext (NatTrans.ext (funext fun k => eq_of_heq (hf k k HEq.rfl))))
 
 section
 
 variable {x y : Γ} (f : x ⟶ y)
 
-set_option backward.isDefEq.respectTransparency false in
 /-- The functorial action of `pi` on a morphism `f : x ⟶ y` in `Γ`
-is given by "conjugation".
-Since `piObj B x` is a subcategory of `sigma A B x ⥤ A x`,
-we obtain the action `piMap : piObj B x ⥤ piObj B y`
-as the induced map in the following diagram
+is given by "conjugation". -/
+def functorMap : functorObj φ x ⥤ functorObj φ y where
+  obj s := {
+    toFunctor := (conjugating A B f).obj s.toFunctor
+    comp_eq := by
+      have hn : B.map f ⋙ φ.app y = φ.app x ⋙ A.map f := by
+        simpa only [Grpd.comp_eq_comp] using φ.naturality f
+      change (A.map (inv f) ⋙ s.toFunctor ⋙ B.map f) ⋙ φ.app y = 𝟭 _
+      calc
+        _ = A.map (inv f) ⋙ (s.toFunctor ⋙ φ.app x) ⋙ A.map f := by
+          rw [Functor.assoc, Functor.assoc, hn]
+          simp only [Functor.assoc]
+        _ = _ := by rw [s.comp_eq]; simp [← Grpd.comp_eq_comp] }
+  map {s t} α := {
+    natTrans := (conjugating A B f).map α.natTrans
+    map_app := fun a => by
+      have hn : B.map f ⋙ φ.app y = φ.app x ⋙ A.map f := by
+        simpa only [Grpd.comp_eq_comp] using φ.naturality f
+      change (φ.app y).map ((B.map f).map (α.natTrans.app ((A.map (inv f)).obj a))) = _
+      rw [← Functor.comp_map, Functor.congr_hom hn, Functor.comp_map, α.map_app]
+      simp only [eqToHom_map, eqToHom_trans]
+      rfl }
+  map_id s := by
+    apply SectionHom.ext; ext a
+    change (B.map f).map (𝟙 _) = 𝟙 _
+    exact (B.map f).map_id _
+  map_comp α β := by
+    apply SectionHom.ext; ext a
+    change (B.map f).map (α.natTrans.app _ ≫ β.natTrans.app _) =
+      (B.map f).map (α.natTrans.app _) ≫ (B.map f).map (β.natTrans.app _)
+    exact (B.map f).map_comp _ _
 
-```
-           Section.ι
-   piObj B x   ⥤   (A x ⥤ B x)
-     ⋮                     ||
-     ⋮                     || conjugating A B f
-     VV                     VV
-   piObj B y   ⥤   (A y ⥤ B y)
-```
--/
-def functorMap : functorObj φ x ⥤ functorObj φ y :=
-  MorphismProperty.lift _
-  (ObjectProperty.lift (IsSection (φ.app y))
-  ((Section.ι _ ⋙ conjugating A B f))
-  (by
-    intro s
-    have hsec := s.obj.property
-    change (A.map (inv f) ⋙ s.obj.obj ⋙ B.map f) ⋙ φ.app y = 𝟭 _
-    change s.obj.obj ⋙ φ.app x = 𝟭 _ at hsec
-    have hn : B.map f ⋙ φ.app y = φ.app x ⋙ A.map f := by
-      simpa only [Grpd.comp_eq_comp] using φ.naturality f
-    calc
-      _ = A.map (inv f) ⋙ (s.obj.obj ⋙ φ.app x) ⋙ A.map f := by
-        rw [Functor.assoc, Functor.assoc, hn]
-        simp only [Functor.assoc]
-      _ = _ := by rw [hsec]; simp [← Grpd.comp_eq_comp]
-    )
-  )
-  (by
-    intro s t α
-    have h := α.property
-    ext a
-    simp only [IsOverId, Set.mem_ofPred_eq] at h ⊢
-    simp only [ObjectProperty.lift_map, Functor.comp_map,
-      MorphismProperty.wideSubcategoryInclusion.map, ObjectProperty.ι_map, conjugating_map,
-      Functor.whiskerRight_app, NatTrans.comp_app,
-        Category.id_comp, eqToHom_app] at *
-    dsimp only [ObjectProperty.homMk] at *
-    simp only [
-        Functor.whiskerRight_app, Functor.whiskerLeft_app] at *
-    have hn : B.map f ⋙ φ.app y = φ.app x ⋙ A.map f := by
-      simpa only [Grpd.comp_eq_comp] using φ.naturality f
-    have hh := congrArg (fun η => η.app ((A.map (inv f)).obj a)) h
-    simp only [Functor.whiskerRight_app, NatTrans.comp_app, eqToHom_app] at hh
-    rw [← Functor.comp_map, Functor.congr_hom hn, Functor.comp_map, hh]
-    simp only [eqToHom_map, eqToHom_trans]
-    )
-
+set_option backward.isDefEq.respectTransparency false in
 def functor : Γ ⥤ Grpd.{u₁,u₁} where
   obj := functorObj φ
   map := functorMap φ
-  map_id _ := by simp only [functorMap, conjugating_id]; rfl
-  map_comp _ _ := by simp only [functorMap, conjugating_comp]; rfl
+  map_id x := by
+    fapply CategoryTheory.Functor.ext
+    · intro s; exact SectionObj.ext (by simp [functorMap])
+    · intro s t α
+      apply SectionHom.ext
+      ext a
+      have heq : ∀ {s₁ t₁ s₂ t₂ : Section (φ.app x)}
+          (hs : s₂ = s₁) (ht : t₁ = t₂) (β : s₁ ⟶ t₁),
+          (eqToHom hs ≫ β ≫ eqToHom ht).natTrans.app a =
+          eqToHom (by subst hs; rfl) ≫ β.natTrans.app a ≫ eqToHom (by subst ht; rfl) := by
+        rintro _ _ _ _ rfl rfl _; simp
+      rw [heq]
+      simp only [functorMap, conjugating_map, Functor.whiskerRight_app, Functor.whiskerLeft_app,
+        Functor.id_map, Grpd.id_eq_id, ← heq_eq_eq, heq_eqToHom_comp_iff, heq_comp_eqToHom_iff]
+      have h0 : (A.map (inv (𝟙 x))).obj a = a := by
+        rw [IsIso.inv_id, CategoryTheory.Functor.map_id, Grpd.id_eq_id]
+        rfl
+      have hB : B.map (𝟙 x) = 𝟭 (B.obj x) := by
+        rw [CategoryTheory.Functor.map_id, Grpd.id_eq_id]
+      have hobj : ∀ {a' b' : A.obj x} (hab : a' = b'),
+          α.natTrans.app a' ≍ α.natTrans.app b' := by rintro _ _ rfl; rfl
+      rw [hB]
+      exact hobj h0
+  map_comp f g := by
+    fapply CategoryTheory.Functor.ext
+    · intro s; exact SectionObj.ext (by simp [functorMap])
+    · intro s t α
+      apply SectionHom.ext
+      ext a
+      have heq : ∀ {s₁ t₁ s₂ t₂ : Section (φ.app _)}
+          (hs : s₂ = s₁) (ht : t₁ = t₂) (β : s₁ ⟶ t₁),
+          (eqToHom hs ≫ β ≫ eqToHom ht).natTrans.app a =
+          eqToHom (by subst hs; rfl) ≫ β.natTrans.app a ≫ eqToHom (by subst ht; rfl) := by
+        rintro _ _ _ _ rfl rfl _; simp
+      rw [heq]
+      simp only [functorMap, conjugating_map, Functor.whiskerRight_app, Functor.whiskerLeft_app,
+        ← heq_eq_eq, heq_eqToHom_comp_iff, heq_comp_eqToHom_iff]
+      have h0 : (A.map (inv (f ≫ g))).obj a =
+          (A.map (inv f)).obj ((A.map (inv g)).obj a) := by
+        rw [IsIso.inv_comp, A.map_comp]; rfl
+      have hB : B.map (f ≫ g) = B.map f ⋙ B.map g := by
+        rw [B.map_comp]; rfl
+      have hobj : ∀ {a' b' : A.obj _} (hab : a' = b'),
+          (B.map g).map ((B.map f).map (α.natTrans.app a')) ≍
+          (B.map g).map ((B.map f).map (α.natTrans.app b')) := by rintro _ _ rfl; rfl
+      rw [hB]
+      exact hobj h0
 
+set_option backward.isDefEq.respectTransparency false in
 lemma functor_comp {Δ : Type u₃} [Groupoid.{v₃} Δ] (σ : Δ ⥤ Γ) :
     functor (A := σ ⋙ A) (B := σ ⋙ B) (Functor.whiskerLeft σ φ) =
     σ ⋙ functor φ := by
   fapply CategoryTheory.Functor.ext
-  · intro x
-    rfl
+  · intro x; rfl
   · intro x y f
-    set_option backward.isDefEq.respectTransparency false in
-    simp [functor, functorMap]
+    simp only [eqToHom_refl, Category.id_comp, Category.comp_id]
+    fapply CategoryTheory.Functor.ext
+    · intro s
+      apply SectionObj.ext
+      dsimp [functor, functorMap, conjugating]
+      rw [Functor.map_inv]
+    · intro s t α
+      apply SectionHom.ext
+      ext a
+      have heq : ∀ {s₁ t₁ s₂ t₂ : Section ((Functor.whiskerLeft σ φ).app y)}
+          (hs : s₂ = s₁) (ht : t₁ = t₂) (β : s₁ ⟶ t₁),
+          (eqToHom hs ≫ β ≫ eqToHom ht).natTrans.app a =
+          eqToHom (by subst hs; rfl) ≫ β.natTrans.app a ≫ eqToHom (by subst ht; rfl) := by
+        rintro _ _ _ _ rfl rfl _; simp
+      rw [heq]
+      simp only [Functor.whiskerLeft_app, ← heq_eq_eq, heq_eqToHom_comp_iff,
+        heq_comp_eqToHom_iff]
+      have hinv : (A.map (σ.map (inv f))).obj a = (A.map (inv (σ.map f))).obj a := by
+        rw [Functor.map_inv]
+      have hobj : ∀ {a' b' : A.obj (σ.obj x)} (_hab : a' = b'),
+          (B.map (σ.map f)).map (α.natTrans.app a') ≍
+          (B.map (σ.map f)).map (α.natTrans.app b') := by
+        rintro _ _ rfl; rfl
+      exact hobj hinv
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
-lemma functor_map_map {s t} (α : s ⟶ t) : (((functor φ).map f).map α).1.hom =
-    Functor.whiskerRight (Functor.whiskerLeft (A.map (inv f)) α.1.hom) (B.map f) := by
-  simp [functor, functorMap, conjugating, MorphismProperty.lift]
+lemma functor_map_map {s t} (α : s ⟶ t) : (((functor φ).map f).map α).natTrans =
+    Functor.whiskerRight (Functor.whiskerLeft (A.map (inv f)) α.natTrans) (B.map f) :=
+  rfl
 
 end
 
 section
 
 variable (app : (x : Γ) → A.obj x ⥤ B.obj x)
-  (naturality : {x y : Γ} → (f : x ⟶ y) → A.map f ⋙ app y ≅ app x ⋙ B.map f)
-  (naturality_id : (x : Γ) → (naturality (𝟙 x)).hom = eqToHom (by simp))
-  (naturality_comp : {x y z : Γ} → (f : x ⟶ y) → (g : y ⟶ z) →
-    (naturality (f ≫ g)).hom = eqToHom (by simp [Functor.assoc]) ≫
-    Functor.whiskerLeft (A.map f) (naturality g).hom ≫
-    eqToHom (Functor.assoc ..) ≫
-    Functor.whiskerRight (naturality f).hom (B.map g)
-    ≫ eqToHom (by simp [Functor.assoc]))
+  (twoCell : ∀ {x y : Γ} (g : x ⟶ y), A.map (inv g) ⋙ app x ⋙ B.map g ⟶ app y)
+  (twoCell_id : ∀ x : Γ, twoCell (𝟙 x) = eqToHom (by simp))
+  (twoCell_comp : ∀ {x y z : Γ} (f : x ⟶ y) (g : y ⟶ z),
+    twoCell (f ≫ g) = eqToHom (by simp [← Grpd.comp_eq_comp]) ≫
+      Functor.whiskerLeft (A.map (inv g)) (Functor.whiskerRight (twoCell f) (B.map g)) ≫
+      twoCell g)
+
+private lemma mapOfTwoCell_aux {A : Γ ⥤ Grpd.{u₁,u₁}} {x y : Γ} (g : x ⟶ y) (a : A.obj x) :
+    (A.map (inv g)).obj ((A.map g).obj a) = a := by
+  simp [← Functor.comp_obj, ← Grpd.comp_eq_comp]
+
+private def mapOfTwoCellFib {x y : ∫ A} (f : x ⟶ y) :
+    (B.map f.base).obj ((app x.base).obj x.fiber) ⟶ (app y.base).obj y.fiber :=
+  eqToHom (by
+    have h := mapOfTwoCell_aux (A := A) f.base x.fiber
+    exact congrArg (fun k => (B.map f.base).obj ((app x.base).obj k)) h.symm) ≫
+  (twoCell f.base).app ((A.map f.base).obj x.fiber) ≫
+  (app y.base).map f.fiber
 
 set_option backward.isDefEq.respectTransparency false in
-def strongTrans : (A ⋙ Grpd.forgetToCat).toPseudofunctor'.StrongTrans
-    (B ⋙ Grpd.forgetToCat).toPseudofunctor' where
-  app x := (app x.as).toCatHom
-  naturality f := Cat.Hom.isoMk (naturality f.as)
-  naturality_naturality := by
-    intro x y f g η
-    have := LocallyDiscrete.eq_of_hom η
-    subst this
-    simp only [Functor.toPseudofunctor', Functor.comp_obj, Functor.comp_map,
-       pseudofunctorOfIsLocallyDiscrete, Bicategory.whiskerRight,
-      eqToHom_refl, Bicategory.whiskerLeft]
-    apply Cat.Hom₂.ext
-    simp [Cat.Hom.toNatTrans_comp]
-  naturality_id := by
-    intro x
-    apply Cat.Hom₂.ext
-    simp only [Functor.toPseudofunctor', Functor.comp_obj, Functor.comp_map, LocallyDiscrete.id_as,
-       pseudofunctorOfIsLocallyDiscrete, Bicategory.whiskerLeft,
-      eqToIso.hom, Bicategory.whiskerRight, Bicategory.leftUnitor, Bicategory.rightUnitor]
-    simp only [Cat.Hom.toNatTrans_comp, Cat.Hom₂.eqToHom_toNatTrans] at *
-    dsimp only [Cat.Hom.isoMk, NatTrans.toCatHom₂, Functor.toCatHom]
-    rw [Functor.eqToHom_whiskerRight, Functor.leftUnitor_hom_comp_rightUnitor_inv,
-      Functor.whiskerLeft_eqToHom, naturality_id]
-    simp []
-  naturality_comp := by
-    intro x y z f g
-    change Discrete (x.as ⟶ y.as) at f
-    change Discrete (y.as ⟶ z.as) at g
-    cases f with | mk f =>
-    cases g with | mk g =>
-    apply Cat.Hom₂.ext
-    simp only [Grpd.forgetToCat, Functor.toPseudofunctor', Functor.comp_obj, Functor.comp_map,
-        LocallyDiscrete.comp_as, pseudofunctorOfIsLocallyDiscrete,
-         Bicategory.whiskerLeft, Cat.of_α,
-      eqToIso.hom, Bicategory.whiskerRight, Bicategory.associator,
-      Functor.associator_eq]
-    simp only [Cat.Hom.toNatTrans_comp, Cat.Hom₂.eqToHom_toNatTrans] at *
-    rw [Functor.eqToHom_whiskerRight, Functor.whiskerLeft_eqToHom]
-    erw [Category.id_comp, Category.id_comp, Category.comp_id]
-    simp [Cat.Hom.toNatTrans_comp, naturality_comp]
-
-lemma strongTrans_comp_toStrongTrans'_self_aux (happ : ∀ x, app x ⋙ φ.app x = 𝟭 _)
-    {x y} (f : x ⟶ y) (a : A.obj x) :
-    (φ.app y).obj ((A.map f ⋙ app y).obj a) = (φ.app y).obj ((app x ⋙ B.map f).obj a) := by
-  erw [Functor.congr_obj (φ.naturality f) ((app x).obj a),
-    Functor.congr_obj (happ y)]
-  simp only [Functor.id_obj, Grpd.comp_eq_comp, Functor.comp_obj]
-  erw [Functor.congr_obj (happ x)]
-  simp
+private lemma mapOfTwoCellFib_id (twoCell_id : ∀ x : Γ, twoCell (𝟙 x) = eqToHom (by simp))
+    (x : ∫ A) :
+    mapOfTwoCellFib app twoCell (𝟙 x) = eqToHom (by simp) := by
+  simp only [mapOfTwoCellFib, Functor.Groupoidal.id_base, twoCell_id,
+    Functor.Groupoidal.id_fiber, eqToHom_app, eqToHom_map, eqToHom_trans]
 
 set_option backward.isDefEq.respectTransparency false in
-open CategoryTheory.Pseudofunctor.StrongTrans in
-lemma strongTrans_comp_toStrongTrans'_self (happ : ∀ x, app x ⋙ φ.app x = 𝟭 _)
-    (hnaturality : ∀ {x y} (f : x ⟶ y) (a : A.obj x),
-      (φ.app y).map ((naturality f).hom.app a) =
-      eqToHom (strongTrans_comp_toStrongTrans'_self_aux φ app happ f a)) :
-    (strongTrans app naturality naturality_id naturality_comp) ≫
-    (Functor.whiskerRight φ Grpd.forgetToCat).toStrongTrans' = 𝟙 _ := by
-  fapply Pseudofunctor.StrongTrans.ext
-  · intro x
-    simp only [Grpd.forgetToCat, strongTrans,
-      comp_app, NatTrans.toStrongTrans'_app, Functor.whiskerRight_app, categoryStruct_id_app]
-    apply Cat.ext
-    exact happ x.as
-  · intro x y f
-    change Discrete (x.as ⟶ y.as) at f
-    obtain ⟨g⟩ := f
-    apply Cat.Hom₂.ext
-    ext a
-    simp only [Grpd.forgetToCat,
-         strongTrans, comp_app,
-       Functor.whiskerRight_app,
-      categoryStruct_comp_naturality_hom, Bicategory.associator,
-      NatTrans.toStrongTrans'_naturality, eqToIso.hom, Bicategory.whiskerLeft_eqToHom,
-      Cat.Hom.toNatTrans_comp, Cat.Hom₂.eqToHom_toNatTrans,
-       Cat.whiskerRight_toNatTrans,
-      NatTrans.comp_app, Functor.whiskerRight_app,
-      Category.assoc,
-       eqToHom_app,
-      categoryStruct_id_naturality_hom, Bicategory.rightUnitor, Bicategory.leftUnitor,
-         ← heq_eq_eq]
-    dsimp only [Cat.Hom.isoMk, NatTrans.toCatHom₂, Functor.toCatHom,
-      NatTrans.toStrongTrans', Functor.whiskerRight, Functor.toPseudofunctor',
-      pseudofunctorOfIsLocallyDiscrete, Grpd.forgetToCat]
-    simp only [Functor.associator_inv_app, Functor.associator_hom_app,
-      Functor.leftUnitor_inv_app, Functor.rightUnitor_hom_app, Category.comp_id]
-    rw! [hnaturality]
-    dsimp only [Functor.comp_map, Grpd.forgetToCat, Functor.toCatHom, Functor.comp_obj]
-    change (𝟙 _ ≫ eqToHom _ ≫ 𝟙 _ ≫ eqToHom _ ≫ 𝟙 _ ≫ eqToHom _ :
-      _ ⟶ (A.map g).obj a) ≍
-      (eqToHom _ ≫ 𝟙 _ : _ ⟶ (A.map g).obj a)
-    simp only [Category.id_comp, Category.comp_id, eqToHom_trans]
-    apply eqToHom_heq_eqToHom
+private lemma mapOfTwoCellFib_comp
+    (twoCell_comp : ∀ {x y z : Γ} (f : x ⟶ y) (g : y ⟶ z),
+      twoCell (f ≫ g) = eqToHom (by simp [← Grpd.comp_eq_comp]) ≫
+        Functor.whiskerLeft (A.map (inv g)) (Functor.whiskerRight (twoCell f) (B.map g)) ≫
+        twoCell g)
+    {x y z : ∫ A} (f : x ⟶ y) (g : y ⟶ z) :
+    mapOfTwoCellFib app twoCell (f ≫ g) = eqToHom (by simp) ≫
+    (B.map g.base).map (mapOfTwoCellFib app twoCell f) ≫
+    mapOfTwoCellFib app twoCell g := by
+  dsimp only [mapOfTwoCellFib]
+  simp only [Functor.Groupoidal.comp_base, Functor.Groupoidal.comp_fiber]
+  rw [twoCell_comp f.base g.base]
+  simp only [NatTrans.comp_app, Functor.whiskerLeft_app, Functor.whiskerRight_app,
+    eqToHom_app, Functor.map_comp, eqToHom_map, Category.assoc, eqToHom_trans_assoc]
+  have hnat := (twoCell g.base).naturality ((A.map g.base).map f.fiber)
+  dsimp only [Functor.comp_map] at hnat
+  have hfgA : (A.map (f.base ≫ g.base)).obj x.fiber =
+      (A.map g.base).obj ((A.map f.base).obj x.fiber) :=
+    Functor.congr_obj (A.map_comp f.base g.base) x.fiber
+  have hfgB : ∀ k, (B.map (f.base ≫ g.base)).obj k =
+      (B.map g.base).obj ((B.map f.base).obj k) :=
+    Functor.congr_obj (B.map_comp f.base g.base)
+  have h1 : (A.map (inv g.base)).obj ((A.map (f.base ≫ g.base)).obj x.fiber) =
+      (A.map f.base).obj x.fiber :=
+    (congrArg (A.map (inv g.base)).obj hfgA).trans
+      (mapOfTwoCell_aux (A := A) g.base ((A.map f.base).obj x.fiber))
+  have hcell : ∀ {a b : A.obj y.base} (hab : a = b),
+      (B.map g.base).map ((twoCell f.base).app a) ≍
+      (B.map g.base).map ((twoCell f.base).app b) := by
+    rintro a b rfl; rfl
+  have hinv_fg : (A.map (inv (f.base ≫ g.base))).obj ((A.map (f.base ≫ g.base)).obj x.fiber) =
+      (A.map (inv f.base)).obj ((A.map (inv g.base)).obj
+        ((A.map (f.base ≫ g.base)).obj x.fiber)) := by
+    rw [IsIso.inv_comp, A.map_comp]
     rfl
+  have h2 : (A.map (inv g.base)).obj ((A.map g.base).obj ((A.map f.base).obj x.fiber)) =
+      (A.map f.base).obj x.fiber :=
+    mapOfTwoCell_aux (A := A) g.base ((A.map f.base).obj x.fiber)
+  have h3 : (A.map (inv g.base)).obj ((A.map g.base).obj y.fiber) = y.fiber :=
+    mapOfTwoCell_aux (A := A) g.base y.fiber
+  let hcast : ∀ {a : A.obj y.base} {c : A.obj z.base} (_hc : (A.map (inv g.base)).obj c = a),
+      (B.map g.base).obj ((app y.base).obj a) ⟶
+      (B.map g.base).obj ((app y.base).obj ((A.map (inv g.base)).obj c)) :=
+    fun hc => eqToHom (congrArg (fun k => (B.map g.base).obj ((app y.base).obj k)) hc.symm)
+  have heq :
+      (B.map g.base).map ((twoCell f.base).app
+        ((A.map (inv g.base)).obj ((A.map (f.base ≫ g.base)).obj x.fiber))) ≫
+      hcast rfl ≫
+      (twoCell g.base).app ((A.map (f.base ≫ g.base)).obj x.fiber) ≍
+      (B.map g.base).map ((twoCell f.base).app ((A.map f.base).obj x.fiber)) ≫
+      hcast h2 ≫
+      (twoCell g.base).app ((A.map g.base).obj ((A.map f.base).obj x.fiber)) := by
+    have hcomp_heq : ∀ {a b : A.obj y.base} (_hab : a = b)
+        {c d : A.obj z.base} (_hcd : c = d)
+        (hc : (A.map (inv g.base)).obj c = a) (hd : (A.map (inv g.base)).obj d = b),
+        (B.map g.base).map ((twoCell f.base).app a) ≫ hcast hc ≫ (twoCell g.base).app c ≍
+        (B.map g.base).map ((twoCell f.base).app b) ≫ hcast hd ≫ (twoCell g.base).app d := by
+      rintro a _ rfl c _ rfl _ _; rfl
+    exact hcomp_heq h1 hfgA rfl h2
+  have hmap_y :
+      (B.map g.base).map ((app y.base).map
+        ((A.map (inv g.base)).map ((A.map g.base).map f.fiber))) ≍
+      (B.map g.base).map ((app y.base).map f.fiber) := by
+    have hcomp := A.map_comp g.base (inv g.base)
+    have hid := hcomp.symm.trans (by rw [IsIso.hom_inv_id, A.map_id])
+    have hm : (A.map (inv g.base)).map ((A.map g.base).map f.fiber) ≍ f.fiber := by
+      have := Functor.congr_hom hid f.fiber
+      simpa [Grpd.comp_eq_comp, Grpd.id_eq_id, ← heq_eq_eq] using this
+    have hcong : ∀ {a₁ b₁ a₂ b₂ : A.obj y.base} (_ha : a₁ = a₂) (_hb : b₁ = b₂)
+        (u : a₁ ⟶ b₁) (v : a₂ ⟶ b₂), u ≍ v →
+        (B.map g.base).map ((app y.base).map u) ≍ (B.map g.base).map ((app y.base).map v) := by
+      rintro _ _ _ _ rfl rfl _ _ huv; cases eq_of_heq huv; rfl
+    exact hcong h2 h3 _ _ hm
+  have hL1 :
+      (B.map g.base).map ((twoCell f.base).app
+        ((A.map (inv g.base)).obj ((A.map (f.base ≫ g.base)).obj x.fiber))) ≫
+      hcast rfl ≫
+      (twoCell g.base).app ((A.map (f.base ≫ g.base)).obj x.fiber) ≫
+      eqToHom (congrArg (app z.base).obj hfgA) ≫
+      (app z.base).map ((A.map g.base).map f.fiber) ≍
+      (B.map g.base).map ((twoCell f.base).app ((A.map f.base).obj x.fiber)) ≫
+      (B.map g.base).map ((app y.base).map f.fiber) ≫
+      hcast h3 ≫
+      (twoCell g.base).app ((A.map g.base).obj y.fiber) := by
+    have heq' :
+        ((B.map g.base).map ((twoCell f.base).app
+          ((A.map (inv g.base)).obj ((A.map (f.base ≫ g.base)).obj x.fiber))) ≫
+        hcast rfl ≫
+        (twoCell g.base).app ((A.map (f.base ≫ g.base)).obj x.fiber)) ≫
+        (eqToHom (congrArg (app z.base).obj hfgA) ≫
+          (app z.base).map ((A.map g.base).map f.fiber)) ≍
+        ((B.map g.base).map ((twoCell f.base).app ((A.map f.base).obj x.fiber)) ≫
+        hcast h2 ≫
+        (twoCell g.base).app ((A.map g.base).obj ((A.map f.base).obj x.fiber))) ≫
+        (app z.base).map ((A.map g.base).map f.fiber) :=
+      heq_comp (by rw [h1]) (by rw [hfgA]) rfl heq (eqToHom_comp_heq _ _)
+    refine HEq.trans (by simpa only [Category.assoc] using heq') ?_
+    refine heq_comp rfl rfl rfl HEq.rfl ?_
+    rw [← hnat, ← Category.assoc]
+    have hnat_y :
+        (hcast h2 ≫ (B.map g.base).map ((app y.base).map
+          ((A.map (inv g.base)).map ((A.map g.base).map f.fiber)))) ≍
+        (B.map g.base).map ((app y.base).map f.fiber) ≫ hcast h3 := by
+      dsimp only [hcast]
+      simp only [eqToHom_comp_heq_iff, heq_comp_eqToHom_iff]
+      exact hmap_y
+    exact (heq_comp rfl (by rw [h3]) rfl hnat_y HEq.rfl).trans
+      (heq_of_eq (Category.assoc _ _ _))
+  simp only [← heq_eq_eq, eqToHom_comp_heq_iff, heq_eqToHom_comp_iff]
+  have hdrop :
+      hcast rfl ≫
+      (twoCell g.base).app ((A.map (f.base ≫ g.base)).obj x.fiber) =
+      (twoCell g.base).app ((A.map (f.base ≫ g.base)).obj x.fiber) := by
+    simp [hcast]
+  have hL1' :
+      (B.map g.base).map ((twoCell f.base).app
+        ((A.map (inv g.base)).obj ((A.map (f.base ≫ g.base)).obj x.fiber))) ≫
+      (twoCell g.base).app ((A.map (f.base ≫ g.base)).obj x.fiber) ≫
+      eqToHom (congrArg (app z.base).obj hfgA) ≫
+      (app z.base).map ((A.map g.base).map f.fiber) ≍
+      (B.map g.base).map ((twoCell f.base).app ((A.map f.base).obj x.fiber)) ≫
+      (B.map g.base).map ((app y.base).map f.fiber) ≫
+      hcast h3 ≫
+      (twoCell g.base).app ((A.map g.base).obj y.fiber) := by
+    rw [← hdrop, Category.assoc]
+    exact hL1
+  simp only [← Category.assoc] at hL1' ⊢
+  exact heq_comp (by dsimp only [Functor.comp_obj]; rw [h1]) rfl rfl hL1' HEq.rfl
 
 def mapStrongTrans : ∫ A ⥤ ∫ B :=
-  (Functor.Grothendieck.toPseudoFunctor'Iso _).hom ⋙
-  Pseudofunctor.Grothendieck.map (strongTrans app naturality naturality_id naturality_comp) ⋙
-  (Functor.Grothendieck.toPseudoFunctor'Iso _).inv
+  Functor.Groupoidal.functorTo (Functor.Groupoidal.forget)
+    (fun x => (app x.base).obj x.fiber)
+    (mapOfTwoCellFib app twoCell)
+    (mapOfTwoCellFib_id app twoCell twoCell_id)
+    (mapOfTwoCellFib_comp app twoCell twoCell_comp)
 
 @[simp]
 lemma mapStrongTrans_obj_base (x) :
-    ((mapStrongTrans app naturality naturality_id naturality_comp).obj x).base = x.base :=
+    ((mapStrongTrans app twoCell twoCell_id twoCell_comp).obj x).base = x.base :=
   rfl
 
 @[simp]
 lemma mapStrongTrans_obj_fiber (x) :
-    ((mapStrongTrans app naturality naturality_id naturality_comp).obj x).fiber =
+    ((mapStrongTrans app twoCell twoCell_id twoCell_comp).obj x).fiber =
     (app x.base).obj x.fiber :=
   rfl
 
 @[simp]
 lemma mapStrongTrans_map_base {x y} (f : x ⟶ y) :
-    ((mapStrongTrans app naturality naturality_id naturality_comp).map f).base = f.base :=
+    ((mapStrongTrans app twoCell twoCell_id twoCell_comp).map f).base = f.base :=
   rfl
 
-@[simp]
 lemma mapStrongTrans_map_fiber {x y} (f : x ⟶ y) :
-    ((mapStrongTrans app naturality naturality_id naturality_comp).map f).fiber =
-    (naturality f.base).inv.app x.fiber ≫ (app y.base).map f.fiber :=
+    ((mapStrongTrans app twoCell twoCell_id twoCell_comp).map f).fiber =
+    eqToHom (by
+      have h := mapOfTwoCell_aux (A := A) f.base x.fiber
+      exact congrArg (fun k => (B.map f.base).obj ((app x.base).obj k)) h.symm) ≫
+    (twoCell f.base).app ((A.map f.base).obj x.fiber) ≫
+    (app y.base).map f.fiber :=
   rfl
 
 set_option backward.isDefEq.respectTransparency false in
 lemma mapStrongTrans_comp_map_self (happ : ∀ x, app x ⋙ φ.app x = 𝟭 _)
-    (hnaturality : ∀ {x y} (f : x ⟶ y) (a : A.obj x),
-      (φ.app y).map ((naturality f).hom.app a) =
-      eqToHom (strongTrans_comp_toStrongTrans'_self_aux φ app happ f a)) :
-    mapStrongTrans app naturality naturality_id naturality_comp ⋙ map φ = 𝟭 _ := by
-  dsimp only [mapStrongTrans, map]
-  simp only [Functor.Grothendieck.map_eq_pseudofunctor_map, Functor.assoc]
-  slice_lhs 3 4 => simp only [← Functor.assoc, Functor.Iso.inv_hom_id, Functor.id_comp]
-  slice_lhs 2 3 => simp only [← Functor.assoc, ← Pseudofunctor.Grothendieck.map_comp_eq]
-  rw [strongTrans_comp_toStrongTrans'_self φ app naturality naturality_id
-    naturality_comp happ hnaturality, Pseudofunctor.Grothendieck.map_id_eq]
-  simp
+    (htwoCell : ∀ {x y} (g : x ⟶ y) (a : A.obj y),
+      (φ.app y).map ((twoCell g).app a) =
+      eqToHom (by
+        have h1 := Functor.congr_obj (φ.naturality g) ((app x).obj ((A.map (inv g)).obj a))
+        have h2 := Functor.congr_obj (happ x) ((A.map (inv g)).obj a)
+        have h3 := Functor.congr_obj (happ y) a
+        change (φ.app y).obj ((B.map g).obj ((app x).obj ((A.map (inv g)).obj a))) =
+          (φ.app y).obj ((app y).obj a)
+        calc _ = (A.map g).obj ((φ.app x).obj ((app x).obj ((A.map (inv g)).obj a))) := h1
+          _ = (A.map g).obj ((A.map (inv g)).obj a) := congrArg (A.map g).obj h2
+          _ = a := by simp [← Functor.comp_obj, ← Grpd.comp_eq_comp]
+          _ = (φ.app y).obj ((app y).obj a) := h3.symm)) :
+    mapStrongTrans app twoCell twoCell_id twoCell_comp ⋙ map φ = 𝟭 _ := by
+  apply Functor.Groupoidal.FunctorTo.hext
+  · rfl
+  · intro x
+    exact heq_of_eq (Functor.congr_obj (happ x.base) x.fiber)
+  · intro x y f
+    simp only [Functor.comp_obj, Functor.comp_map, map_map_fiber, mapStrongTrans_map_fiber,
+      Functor.map_comp, eqToHom_map, htwoCell, eqToHom_trans_assoc,
+      Functor.id_map, eqToHom_comp_heq_iff]
+    change (φ.app y.base).map ((app y.base).map f.fiber) ≍ f.fiber
+    rw [show (φ.app y.base).map ((app y.base).map f.fiber) =
+        eqToHom _ ≫ f.fiber ≫ eqToHom _ from Functor.congr_hom (happ y.base) f.fiber]
+    simp only [eqToHom_comp_heq_iff, comp_eqToHom_heq_iff]
+    rfl
 
 end
 
@@ -621,58 +535,27 @@ lemma sigma.fstNatTrans_app (x) : (fstNatTrans A B).app x = Functor.Groupoidal.f
 set_option backward.isDefEq.respectTransparency false in
 lemma sigma.map_fstNatTrans_eq : map (fstNatTrans A B) = (assoc B).inv ⋙ forget := by
   apply Functor.Groupoidal.FunctorTo.hext
-  · simp [Functor.assoc, assoc_inv_comp_forget_comp_forget, map_forget]
-  · intro x
-    simp only [fstNatTrans, map_obj_fiber, Functor.Groupoidal.forget_obj, assoc,
-      Functor.Iso.symm_inv, Functor.comp_obj, functorIsoFrom,
-      Functor.Grothendieck.functorIsoFrom, Functor.Grothendieck.functorFrom, assocFib, heq_eq_eq]
-    rw! (castMode := .all) [pre_obj_base]
-    simp
-    rfl
+  · rfl
+  · intro x; rfl
   · intro x y f
-    simp only [fstNatTrans, map_map_fiber, Grpd.comp_eq_comp, Functor.comp_obj,
-      Functor.Groupoidal.forget_obj, eqToHom_refl, forget_map,
-      Category.id_comp, assoc, Functor.Iso.symm_inv, functorIsoFrom,
-      Functor.Grothendieck.functorIsoFrom, Functor.Grothendieck.functorFrom, assocFib,
-      Functor.comp_map, comp_base, Functor.Groupoidal.comp_fiber,
-      heq_eqToHom_comp_iff]
-    rw! [pre_map_base]
-    simp only [ι_map_base, ι_obj_base, assocHom, assocFib, assocIso, ι_map_fiber, ι_obj_fiber]
-    rw [preNatIso_hom_app_base, ιNatIso_hom, ιNatTrans_app_base]
-    simp only [Functor.comp_obj, Pi.id_apply, homMk_base, homMk_fiber]
-    erw [CategoryTheory.Functor.map_id (A.map (𝟙 y.base))]
-    erw [Category.id_comp]
-    simp
+    simp only [map_map_fiber, fstNatTrans_app, forget_map, Functor.comp_map,
+      assoc_inv_map_base_fiber, eqToHom_comp_heq_iff]
     rfl
 
 end
-/-- The formation rule for Π-types for the natural model `smallU`
+/-- The formation rule for Π-types for the unstructured universe `smallU`
 as operations between functors.
 
 The functorial action of `pi` on a morphism `f : x ⟶ y` in `Γ`
-is given by "conjugation".
-Since `piObj B x` is a subcategory of `sigma A B x ⥤ A x`,
-we obtain the action `piMap : piObj B x ⥤ piObj B y`
-as the induced map in the following diagram
-
-```
-           Section.ι
-   piObj B x   ⥤   (A x ⥤ sigma A B x)
-     ⋮                     ||
-     ⋮                     || conjugating A (sigma A B) f
-     VV                     VV
-   piObj B y   ⥤   (A y ⥤ sigma A B y)
-```
--/
+is given by "conjugation". -/
 @[simps!] def pi : Γ ⥤ Grpd.{u₁,u₁} := Section.functor (A := A)
   (B := sigma A B) (sigma.fstNatTrans A B)
 
 lemma pi.obj_hext {A A' : Γ ⥤ Grpd.{u₁,u₁}} (hA : A ≍ A') {B : ∫ A ⥤ Grpd.{u₁,u₁}}
     {B' : ∫ A' ⥤ Grpd.{u₁,u₁}} (hB : B ≍ B') (x : Γ)
-    (f : (pi A B).obj x) (f' : (pi A' B').obj x) (hf : f.obj.obj ≍ f'.obj.obj) : f ≍ f' := by
+    (f : (pi A B).obj x) (f' : (pi A' B').obj x) (hf : f.toFunctor ≍ f'.toFunctor) : f ≍ f' := by
   subst hA hB
-  simp at *
-  exact eq_of_heq (Section.obj_hext HEq.rfl HEq.rfl HEq.rfl f f' (heq_of_eq hf))
+  exact heq_of_eq (SectionObj.ext (eq_of_heq hf))
 
 end
 
@@ -718,7 +601,7 @@ theorem pi_comp : pi (σ ⋙ A) (pre A σ ⋙ B) = σ ⋙ pi A B := by
       apply sigma_naturality
     · rfl
     · intro x
-      simp only [sigma_obj, Functor.comp_obj, sigma.fstNatTrans, Functor.whiskerLeft_app]
+      simp only [Functor.comp_obj, sigma.fstNatTrans, Functor.whiskerLeft_app]
       congr 1
       rw [← Functor.assoc, ι_comp_pre]
 
@@ -733,182 +616,88 @@ variable {Γ : Type u₂} [Groupoid.{v₂} Γ] {A : Γ ⥤ Grpd.{u₁,u₁}} (B 
   {Δ : Type u₃} [Groupoid.{v₃} Δ] (σ : Δ ⥤ Γ)
 
 def strongTrans.app (x) : A.obj x ⟶ (sigma A B).obj x :=
-  (PGrpd.objFiber' hs x).obj.obj
+  (PGrpd.objFiber' hs x).toFunctor
 
 @[simp]
 lemma strongTrans.app_obj_base (y) (a) :
     ((strongTrans.app B s hs y).obj a).base = a :=
-  Functor.congr_obj (PGrpd.objFiber' hs y).obj.property a
-
--- NOTE: no simp lemma for ((strongTrans.app B s hs y).obj a).fiber
+  Functor.congr_obj (PGrpd.objFiber' hs y).comp_eq a
 
 @[simp]
 lemma strongTrans.app_map_base (y) {a a'} (f : a ⟶ a') :
     ((strongTrans.app B s hs y).map f).base = eqToHom (by simp) ≫
-    f ≫ eqToHom (by simp) := by
-  have := Functor.congr_hom (PGrpd.objFiber' hs y).obj.property f
-  exact this
+    f ≫ eqToHom (by simp) :=
+  Functor.congr_hom (PGrpd.objFiber' hs y).comp_eq f
 
 def strongTrans.twoCell {x y : Γ} (g : x ⟶ y) :
     A.map (CategoryTheory.inv g) ⋙ strongTrans.app B s hs x ⋙ sigmaMap B g ⟶
-  strongTrans.app B s hs y := (PGrpd.mapFiber' hs g).1.hom
+  strongTrans.app B s hs y := (PGrpd.mapFiber' hs g).natTrans
 
-set_option backward.isDefEq.respectTransparency false in
 lemma strongTrans.twoCell_app_base_aux {x y : Γ} (g : x ⟶ y) (a) :
     base ((A.map (CategoryTheory.inv g) ⋙ app B s hs x ⋙ sigmaMap B g).obj a) =
     base ((app B s hs y).obj a) := by
-  simp only [Functor.map_inv, sigma_obj, Functor.comp_obj, sigmaMap_obj_base, app_obj_base]
+  change (A.map g).obj ((app B s hs x).obj ((A.map (inv g)).obj a)).base =
+    ((app B s hs y).obj a).base
+  rw [app_obj_base, app_obj_base]
   simp [← Functor.comp_obj, ← Grpd.comp_eq_comp]
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.twoCell_app_base {x y : Γ} (g : x ⟶ y) (a) :
-    ((strongTrans.twoCell B s hs g).app a).base = eqToHom (twoCell_app_base_aux ..) := by
-  have := NatTrans.congr_app (PGrpd.mapFiber' hs g).2 a
-  simp only [sigma_obj, sigma.fstNatTrans_app, pi_obj_α, Functor.comp_obj,
-    Functor.Groupoidal.forget_obj, IsOverId, Set.mem_ofPred_eq, Functor.whiskerRight_app,
-    forget_map, Category.id_comp, eqToHom_trans, eqToHom_app] at this
-  rw [twoCell, this]
+    ((strongTrans.twoCell B s hs g).app a).base = eqToHom (twoCell_app_base_aux ..) :=
+  (PGrpd.mapFiber' hs g).map_app a
 
-set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma strongTrans.twoCell_id (x) :
-    twoCell B s hs (𝟙 x) = eqToHom (by simp) := by
+    twoCell B s hs (𝟙 x) = eqToHom (by simp; rfl) := by
   have h := congrArg ((Section.ι ((sigma.fstNatTrans A B).app x)).map)
     (PGrpd.mapFiber'_id hs (x := x))
-  exact h.trans (eqToHom_map _ _)
+  refine h.trans ?_
+  have hobj : ((pi A B).map (𝟙 x)).obj (PGrpd.objFiber' hs x) = PGrpd.objFiber' hs x := by
+    rw [CategoryTheory.Functor.map_id, Grpd.id_eq_id]
+    rfl
+  exact (eqToHom_map (Section.ι ((sigma.fstNatTrans A B).app x)) hobj).trans (by rfl)
 
-set_option maxHeartbeats 400000 in
 lemma strongTrans.pi_map_map {x y z} (f : x ⟶ y) (g : y ⟶ z) :
-    (((pi A B).map g).map (PGrpd.mapFiber' hs f)).1.hom =
+    (((pi A B).map g).map (PGrpd.mapFiber' hs f)).natTrans =
     Functor.whiskerLeft (A.map (CategoryTheory.inv g))
     (Functor.whiskerRight (twoCell B s hs f) (sigmaMap B g)) :=
-  Section.functor_map_map (A := A)
-    (B := sigma A B) (sigma.fstNatTrans A B) g (PGrpd.mapFiber' hs f)
+  rfl
 
 set_option backward.isDefEq.respectTransparency false in
-set_option maxHeartbeats 300000 in
-/--
-```
-A x <----- A y <----- A z
- |          |          |
- |   =>     |    =>    |
- |  conj f  |  conj g  |
- V          V          V
-sigma x -> sigma x -> sigma z
-```
--/
 @[simp]
 lemma strongTrans.twoCell_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
-    twoCell B s hs (f ≫ g) = eqToHom (by simp [← Grpd.comp_eq_comp, sigmaMap_comp]) ≫
+    twoCell B s hs (f ≫ g) = eqToHom (by
+      simp [← Grpd.comp_eq_comp, sigmaMap_comp]) ≫
     Functor.whiskerLeft (A.map (CategoryTheory.inv g))
       (Functor.whiskerRight (twoCell B s hs f) (sigmaMap B g)) ≫
     twoCell B s hs g := by
-  have h := congrArg ((Section.ι ((sigma.fstNatTrans A B).app z)).map)
-    (PGrpd.mapFiber'_comp' hs f g)
-  simp only [Functor.map_comp, eqToHom_map] at h
-  change twoCell B s hs (f ≫ g) =
-    eqToHom _ ≫ (((pi A B).map g).map (PGrpd.mapFiber' hs f)).1.hom ≫
-      twoCell B s hs g at h
-  rw [strongTrans.pi_map_map] at h
-  exact h
-
-def strongTrans.naturality {x y : Γ} (g : x ⟶ y) :
-    A.map g ⋙ strongTrans.app B s hs y ≅ strongTrans.app B s hs x ⋙ sigmaMap B g :=
-  ((conjugatingObjNatTransEquiv₁ _ _ _ _ _).toFun (twoCell B s hs g)).symm
-
-set_option backward.isDefEq.respectTransparency false in
-lemma strongTrans.naturality_inv_app {x y} (f : x ⟶ y) (a) :
-    (strongTrans.naturality B s hs f).inv.app a =
-    eqToHom (by simp [← Functor.comp_obj]; simp [← Grpd.comp_eq_comp]) ≫
-    (twoCell B s hs f).app ((A.map f).obj a) := by
-  simp only [Functor.comp_obj, naturality,
-    conjugatingObjNatTransEquiv₁, Grpd.Functor.iso,
-    conjugatingObjNatTransEquiv', Groupoid.isoEquivHom, Groupoid.inv_eq_inv, Equiv.toFun_as_coe,
-    Equiv.trans_apply, Equiv.coe_fn_mk, Equiv.coe_fn_symm_mk, IsIso.inv_comp,
-    Functor.inv_whiskerLeft, inv_eqToHom, Iso.symm_mk, NatTrans.comp_app, eqToHom_app,
-    Functor.whiskerLeft_app]
-  rfl
-
-set_option backward.isDefEq.respectTransparency false in
-@[simp]
-lemma strongTrans.naturality_inv_app_base {x y} (f : x ⟶ y) (a) :
-    Hom.base ((strongTrans.naturality B s hs f).inv.app a) = eqToHom (by simp) := by
-  rw [strongTrans.naturality_inv_app, comp_base, base_eqToHom]
-  simp
-
-set_option backward.isDefEq.respectTransparency false in
-@[simp]
-lemma strongTrans.naturality_inv_app_fiber {x y} (f : x ⟶ y) (a) :
-    ((strongTrans.naturality B s hs f).inv.app a).fiber =
-    eqToHom (by
-      simp only [← Functor.comp_obj, naturality_inv_app_base, twoCell_app_base,
-      ← Grpd.comp_eq_comp]
-      have h : A.map f ≫ A.map (inv f) ≫ app B s hs x ≫ sigmaMap B f =
-          app B s hs x ≫ sigmaMap B f := by
-        rw [← Functor.map_comp_assoc, IsIso.hom_inv_id,
-          CategoryTheory.Functor.map_id, Category.id_comp]
-      apply eq_of_heq
-      simp only [Grpd.map_eqToHom_obj, heq_cast_iff_heq, cast_heq_iff_heq]
-      have hf : ∀ {p q : ∫ (ι A y ⋙ B)}, p = q → p.fiber ≍ q.fiber := by
-        intro p q hpq
-        cases hpq
-        rfl
-      exact (hf (Functor.congr_obj h a)).symm) ≫
-    Hom.fiber ((twoCell B s hs f).app ((A.map f).obj a)) := by
-  rw! [strongTrans.naturality_inv_app, comp_fiber, fiber_eqToHom, eqToHom_map]
-  simp
-
-set_option backward.isDefEq.respectTransparency false in
-@[simp]
-lemma strongTrans.naturality_id_hom (x : Γ) :
-    (strongTrans.naturality B s hs (𝟙 x)).hom = eqToHom (by simp) := by
-  dsimp [strongTrans.naturality]
-  erw [conjugatingObjNatTransEquiv₁_id_inv]
-  simp [sigma_obj, sigma_map, eqToHom_trans, twoCell_id]
-
-lemma inv_heq_inv {C : Type*} [Category C] {X Y : C} {X' Y' : C}
-    (hX : X = X') (hY : Y = Y') {f : X ⟶ Y} {f' : X' ⟶ Y'} (hf : f ≍ f') [IsIso f] :
-    have : IsIso f' := by aesop
-    inv f ≍ inv f' := by
-  subst hX hY hf
-  rfl
-
-set_option backward.isDefEq.respectTransparency false in
-lemma strongTrans.naturality_comp_hom {x y z : Γ} (g1 : x ⟶ y) (g2 : y ⟶ z) :
-    (strongTrans.naturality B s hs (g1 ≫ g2)).hom =
-    eqToHom (by simp [Functor.assoc]) ≫
-    Functor.whiskerLeft (A.map g1) (strongTrans.naturality B s hs g2).hom ≫
-    eqToHom (by simp [Functor.assoc]) ≫
-    Functor.whiskerRight (strongTrans.naturality B s hs g1).hom (sigmaMap B g2) ≫
-    eqToHom (by simp [Functor.assoc, sigmaMap_comp]) := by
-  apply (conjugatingObjNatTransEquiv₁_comp_inv A (sigma A B) g1 g2
-    (app B s hs x) (app B s hs y) (app B s hs z)
-    (twoCell B s hs g1) (twoCell B s hs g2)
-    (twoCell B s hs (g1 ≫ g2)) ?_).trans
-  · simp [naturality]
-    rfl
-  · apply (strongTrans.twoCell_comp ..).trans
-    rw [Functor.whiskerRight_whiskerLeft]
-    simp only [sigma, eqToHom_refl]
-    erw [Category.id_comp]
+  ext a
+  have h := congrArg (fun k => k.natTrans.app a) (PGrpd.mapFiber'_comp' hs f g)
+  refine h.trans ?_
+  have heq : ∀ {u v : Section ((sigma.fstNatTrans A B).app z)} (huv : u = v)
+      (α : v ⟶ PGrpd.objFiber' hs z),
+      (eqToHom huv ≫ α).natTrans.app a =
+      eqToHom (congrArg (fun w => w.toFunctor.obj a) huv) ≫ α.natTrans.app a := by
+    rintro _ _ rfl _; simp
+  exact (heq _ _).trans (by
+    simp only [NatTrans.comp_app, eqToHom_app]
+    rfl)
 
 lemma strongTrans.app_comp_fstNatTrans_app (x : Γ) :
-    strongTrans.app B s hs x ⋙ (sigma.fstNatTrans A B).app x = 𝟭 ↑(A.obj x) := by
-  simpa [strongTrans.app, IsSection] using (PGrpd.objFiber' hs x).obj.property
+    strongTrans.app B s hs x ⋙ (sigma.fstNatTrans A B).app x = 𝟭 ↑(A.obj x) :=
+  (PGrpd.objFiber' hs x).comp_eq
 
-set_option backward.isDefEq.respectTransparency false in
-lemma strongTrans.app_map_naturality_hom_app {x y : Γ} (f : x ⟶ y) (a : (A.obj x)) :
-    ((sigma.fstNatTrans A B).app y).map (((strongTrans.naturality B s hs) f).hom.app a) =
-    eqToHom (Section.strongTrans_comp_toStrongTrans'_self_aux (sigma.fstNatTrans A B)
-      (app B s hs) (app_comp_fstNatTrans_app B s hs) f a) := by
-  change Hom.base ((strongTrans.naturality B s hs f).hom.app a) = _
-  rw [← NatIso.inv_inv_app, ← Functor.Groupoidal.inv_base]
-  simp only [strongTrans.naturality_inv_app_base, inv_eqToHom]
+lemma strongTrans.app_map_twoCell_app {x y : Γ} (f : x ⟶ y) (a : A.obj y) :
+    ((sigma.fstNatTrans A B).app y).map ((strongTrans.twoCell B s hs f).app a) =
+    eqToHom (by
+      change base ((A.map (inv f) ⋙ app B s hs x ⋙ sigmaMap B f).obj a) =
+        base ((app B s hs y).obj a)
+      exact twoCell_app_base_aux B s hs f a) :=
+  strongTrans.twoCell_app_base B s hs f a
 
 def mapStrongTrans : ∫ A ⥤ ∫ sigma A B :=
-  Section.mapStrongTrans (strongTrans.app B s hs) (strongTrans.naturality B s hs)
-  (strongTrans.naturality_id_hom B s hs) (strongTrans.naturality_comp_hom B s hs)
+  Section.mapStrongTrans (strongTrans.app B s hs) (strongTrans.twoCell B s hs)
+    (strongTrans.twoCell_id B s hs) (strongTrans.twoCell_comp B s hs)
 
 @[simp]
 lemma mapStrongTrans_obj_base (x) : ((mapStrongTrans B s hs).obj x).base = x.base :=
@@ -921,12 +710,12 @@ lemma mapStrongTrans_obj_fiber (x) : ((mapStrongTrans B s hs).obj x).fiber =
 
 @[simp]
 lemma mapStrongTrans_obj_fiber_base (x) : ((mapStrongTrans B s hs).obj x).fiber.base =
-    x.fiber := by
-  exact strongTrans.app_obj_base B s hs x.base x.fiber
+    x.fiber :=
+  strongTrans.app_obj_base B s hs x.base x.fiber
 
 @[simp]
 lemma mapStrongTrans_obj_fiber_fiber (x) : ((mapStrongTrans B s hs).obj x).fiber.fiber =
-    ((strongTrans.app B s hs x.base).obj x.fiber).fiber := by
+    ((strongTrans.app B s hs x.base).obj x.fiber).fiber :=
   rfl
 
 @[simp]
@@ -934,20 +723,24 @@ lemma mapStrongTrans_map_base {x y} (f : x ⟶ y) : ((mapStrongTrans B s hs).map
     f.base :=
   rfl
 
-set_option backward.isDefEq.respectTransparency false in
 lemma mapStrongTrans_map_fiber {x y} (f : x ⟶ y) : ((mapStrongTrans B s hs).map f).fiber =
-    eqToHom (by simp [← Functor.comp_obj]; simp [← Grpd.comp_eq_comp, mapStrongTrans_obj_fiber]) ≫
+    eqToHom (by
+      have h := Section.mapOfTwoCell_aux (A := A) f.base x.fiber
+      exact congrArg (fun k => (sigmaMap B f.base).obj ((strongTrans.app B s hs x.base).obj k))
+        h.symm) ≫
     (strongTrans.twoCell B s hs f.base).app ((A.map f.base).obj x.fiber) ≫
-    (strongTrans.app B s hs y.base).map f.fiber := by
-  simp [mapStrongTrans, strongTrans.naturality_inv_app]
+    (strongTrans.app B s hs y.base).map f.fiber :=
+  rfl
 
 set_option backward.isDefEq.respectTransparency false in
 @[simp]
 lemma mapStrongTrans_map_fiber_base {x y} (f : x ⟶ y) :
     ((mapStrongTrans B s hs).map f).fiber.base =
-    eqToHom (by simp only [mapStrongTrans_map_base, mapStrongTrans_obj_fiber,
-      sigma_map, sigmaMap_obj_base, strongTrans.app_obj_base]) ≫
-    f.fiber ≫ eqToHom (by simp only [mapStrongTrans_obj_fiber, strongTrans.app_obj_base]) := by
+    eqToHom (by
+      change ((sigmaMap B f.base).obj ((strongTrans.app B s hs x.base).obj x.fiber)).base =
+        (A.map f.base).obj x.fiber
+      rw [sigmaMap_obj_base, strongTrans.app_obj_base]) ≫
+    f.fiber ≫ eqToHom (strongTrans.app_obj_base B s hs y.base y.fiber).symm := by
   rw [mapStrongTrans_map_fiber, comp_base, comp_base, base_eqToHom, strongTrans.twoCell_app_base]
   simp
 
@@ -959,26 +752,13 @@ there is a "term of `B`" `inversion : Γ ⥤ PGrpd` such that `inversion ⋙ for
 @[simps!]
 def inversion : ∫(A) ⥤ PGrpd := mapStrongTrans B s hs ⋙ (sigma.assoc B).inv ⋙ toPGrpd B
 
-@[simp]
-lemma assocHom_app_base_base
-    {Γ : Type u₂} [Groupoid Γ] {A : Γ ⥤ Grpd} (B : ∫ A ⥤ Grpd)
-    {x y : Γ} (f : x ⟶ y) (a) :
-    ((sigma.assocHom B f).app a).base.base = f :=
-  sigma.assocIso_hom_app_base_base B f a
-
-lemma assocHom_app_base_fiber
-    {Γ : Type u₂} [Groupoid Γ] {A : Γ ⥤ Grpd} (B : ∫ A ⥤ Grpd)
-    {x y : Γ} (f : x ⟶ y) (a) :
-    ((sigma.assocHom B f).app a).base.fiber = eqToHom (by rfl) := by
-  exact sigma.assocIso_hom_app_base_fiber B f a
-
 lemma mapStrongTrans_comp_map_fstNatTrans :
-    mapStrongTrans B s hs ⋙ map (sigma.fstNatTrans A B) = 𝟭 _ := by
-  exact Section.mapStrongTrans_comp_map_self (sigma.fstNatTrans A B)
-    (strongTrans.app B s hs) (strongTrans.naturality B s hs)
-    (strongTrans.naturality_id_hom B s hs) (strongTrans.naturality_comp_hom B s hs)
+    mapStrongTrans B s hs ⋙ map (sigma.fstNatTrans A B) = 𝟭 _ :=
+  Section.mapStrongTrans_comp_map_self (sigma.fstNatTrans A B)
+    (strongTrans.app B s hs) (strongTrans.twoCell B s hs)
+    (strongTrans.twoCell_id B s hs) (strongTrans.twoCell_comp B s hs)
     (strongTrans.app_comp_fstNatTrans_app B s hs)
-    (fun f a => strongTrans.app_map_naturality_hom_app B s hs f a)
+    (fun f a => strongTrans.app_map_twoCell_app B s hs f a)
 
 @[simp]
 lemma inversion_comp_forgetToGrpd : inversion B s hs ⋙ PGrpd.forgetToGrpd = B := by
@@ -1051,7 +831,7 @@ def lamObjFiberObj : A.obj x ⥤ sigmaObj (β ⋙ PGrpd.forgetToGrpd) x :=
 def lamObjFiber : Grpd.of ((pi _ (β ⋙ PGrpd.forgetToGrpd)).obj x) :=
   ⟨lamObjFiberObj A β x, rfl⟩
 
-@[simp] lemma lamObjFiber_obj_obj : (lamObjFiber A β x).obj.obj = lamObjFiberObj A β x :=
+@[simp] lemma lamObjFiber_obj_obj : (lamObjFiber A β x).toFunctor = lamObjFiberObj A β x :=
   rfl
 
 lemma lamObjFiber_hext {A' : Γ ⥤ Grpd.{u₁,u₁}} (hA : A ≍ A') {β' : ∫ A' ⥤ PGrpd.{u₁,u₁}}
@@ -1235,40 +1015,37 @@ lemma whiskerLeftInvLamObjObjSigMap_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
 set_option backward.isDefEq.respectTransparency false in
 def lamMapFiber :
     ((pi A (β ⋙ PGrpd.forgetToGrpd)).map f).obj (lamObjFiber A β x) ⟶ lamObjFiber A β y :=
-  ⟨⟨whiskerLeftInvLamObjObjSigMap A β f⟩, by
-    ext
-    simp only [sigma.fstNatTrans_app, comp_obj, Groupoidal.forget_obj,
-      lamObjFiber_obj_obj, whiskerLeftInvLamObjObjSigMap, lamObjFiberObjCompSigMap,
-      whiskerRight_comp, eqToHom_whiskerRight, NatTrans.comp_app, whiskerRight_app, whiskerLeft_app,
-      forget_map, lamObjFiberObjCompSigMap.app_base, sigmaMap_obj_base, eqToHom_app, eqToHom_refl,
-      Category.comp_id]
-    erw [Category.id_comp]⟩
+  ⟨whiskerLeftInvLamObjObjSigMap A β f, fun a => by
+    dsimp only [sigma.fstNatTrans_app, whiskerLeftInvLamObjObjSigMap]
+    simp only [NatTrans.comp_app, Functor.whiskerLeft_app, eqToHom_app,
+      Functor.Groupoidal.forget_map]
+    change Hom.base (lamObjFiberObjCompSigMap.app A β f ((A.map (inv f)).obj a) ≫
+      eqToHom _) = _
+    rw [comp_base, lamObjFiberObjCompSigMap.app_base, base_eqToHom, Category.id_comp]⟩
 
 set_option backward.isDefEq.respectTransparency false in
 @[simp] lemma lamMapFiber_id (x : Γ) : lamMapFiber A β (𝟙 x) = eqToHom (by simp) := by
-  apply (Section.ι ((sigma.fstNatTrans A (β ⋙ PGrpd.forgetToGrpd)).app x)).map_injective
-  rw [eqToHom_map]
-  change whiskerLeftInvLamObjObjSigMap A β (𝟙 x) = eqToHom _
-  exact whiskerLeftInvLamObjObjSigMap_id A β x
+  apply SectionHom.ext
+  have h := eqToHom_map (Section.ι ((sigma.fstNatTrans A (β ⋙ PGrpd.forgetToGrpd)).app x))
+    (by simp : ((pi A (β ⋙ PGrpd.forgetToGrpd)).map (𝟙 x)).obj (lamObjFiber A β x) =
+      lamObjFiber A β x)
+  exact (whiskerLeftInvLamObjObjSigMap_id A β x).trans h.symm
 
 set_option backward.isDefEq.respectTransparency false in
 lemma lamMapFiber_comp {x y z} (f : x ⟶ y) (g : y ⟶ z) :
     (lamMapFiber A β (f ≫ g))
     = eqToHom (by
-        rw [← Functor.comp_obj]
-        apply Functor.congr_obj
-        rw [← Grpd.comp_eq_comp, Functor.map_comp])
+        have h := Functor.congr_obj ((pi A (β ⋙ PGrpd.forgetToGrpd)).map_comp f g)
+          (lamObjFiber A β x)
+        exact h)
     ≫ (((pi A (β ⋙ PGrpd.forgetToGrpd)).map g).map ((lamMapFiber A β) f))
     ≫ (lamMapFiber A β g) := by
-  apply (Section.ι ((sigma.fstNatTrans A (β ⋙ PGrpd.forgetToGrpd)).app z)).map_injective
-  simp only [Functor.map_comp, eqToHom_map]
-  change whiskerLeftInvLamObjObjSigMap A β (f ≫ g) = eqToHom _ ≫
-    (((pi A (β ⋙ PGrpd.forgetToGrpd)).map g).map (lamMapFiber A β f)).1.hom ≫
-    whiskerLeftInvLamObjObjSigMap A β g
-  simp only [pi]
-  rw [Section.functor_map_map (A := A) (B := sigma A (β ⋙ PGrpd.forgetToGrpd))
-    (sigma.fstNatTrans A (β ⋙ PGrpd.forgetToGrpd)) g (lamMapFiber A β f)]
-  exact whiskerLeftInvLamObjObjSigMap_comp A β f g
+  apply SectionHom.ext
+  have heq := eqToHom_map (Section.ι ((sigma.fstNatTrans A (β ⋙ PGrpd.forgetToGrpd)).app z))
+    (Functor.congr_obj ((pi A (β ⋙ PGrpd.forgetToGrpd)).map_comp f g) (lamObjFiber A β x))
+  exact (whiskerLeftInvLamObjObjSigMap_comp A β f g).trans (by
+    rw [← heq]
+    rfl)
 
 def lam : Γ ⥤ PGrpd.{u₁,u₁} :=
   PGrpd.functorTo
@@ -1557,15 +1334,13 @@ variable (B : ∫ A ⥤ Grpd) (s : Γ ⥤ PGrpd) (hs : s ⋙ PGrpd.forgetToGrpd 
 
 set_option backward.isDefEq.respectTransparency false in
 lemma lamObjFiber_obj_obj_inversion_heq (x) :
-    (lamObjFiber A (inversion B s hs) x).obj.obj ≍ strongTrans.app B s hs x := by
+    (lamObjFiber A (inversion B s hs) x).toFunctor ≍ strongTrans.app B s hs x := by
   dsimp only [lamObjFiber, lamObjFiberObj]
   rw! (castMode := .all) [pi.inversion_comp_forgetToGrpd B s hs]
-  simp [sec_eq_lift, Grpd.forgetToCat.eq_1, heq_eq_eq]
-  symm
-  apply Functor.IsPullback.lift_uniq
-  · symm
-    apply pi.ι_comp_inversion
-  · exact (PGrpd.objFiber' hs x).obj.property
+  simp only [sec_eq_lift]
+  refine heq_of_eq (Functor.IsPullback.lift_uniq _ _ _ _ ?_ ?_).symm
+  · exact (pi.ι_comp_inversion B s hs).symm
+  · exact (PGrpd.objFiber' hs x).comp_eq
 
 lemma lamObjFiber_inversion_heq' (x) :
     lamObjFiber A (pi.inversion B s hs) x ≍ PGrpd.objFiber' hs x := by
@@ -1640,8 +1415,11 @@ lemma lamObjFiberObjCompSigMap_app_inversion {x y} (f : x ⟶ y) (a) :
     · apply lamObjFiber_obj_obj_inversion_heq
     · simp
   · rw [mapStrongTrans_map_fiber_base]
-    simp
-    rfl
+    simp only [mapStrongTrans_map_base, heq_eqToHom_comp_iff, heq_comp_eqToHom_iff]
+    rw [lamObjFiberObjCompSigMap.app_base, Functor.Groupoidal.ιNatTrans_app_fiber]
+    have hid : ∀ {a₁ b₁ : A.obj y} (hab : a₁ = b₁),
+        (𝟙 a₁ : a₁ ⟶ a₁) ≍ (𝟙 b₁ : b₁ ⟶ b₁) := by rintro _ _ rfl; rfl
+    exact hid (by simp [lamObjFiberObj_obj_base])
   · apply (lamObjFiberObjCompSigMap.app_fiber_heq ..).trans
     simp [inversion]
 
@@ -1649,7 +1427,7 @@ lemma whiskerLeftInvLamObjObjSigMap_inversion_app {x y} (f : x ⟶ y) (a) :
     (whiskerLeftInvLamObjObjSigMap A (inversion B s hs) f).app a ≍
     (strongTrans.twoCell B s hs f).app a := by
   simp [whiskerLeftInvLamObjObjSigMap, lamObjFiberObjCompSigMap]
-  have h := Functor.congr_obj (((pi A B).map f).obj (PGrpd.objFiber' hs x)).obj.property a
+  have h := Functor.congr_obj (((pi A B).map f).obj (PGrpd.objFiber' hs x)).comp_eq a
   simp only [sigma_obj, sigma.fstNatTrans_app, pi_obj_α, Functor.comp_obj,
     Functor.Groupoidal.forget_obj, Functor.id_obj] at h
   exact (comp_eqToHom_heq ..).trans (lamObjFiberObjCompSigMap_app_inversion ..)
@@ -1839,9 +1617,16 @@ lemma unLam_lam {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (b : U.e
 set_option backward.isDefEq.respectTransparency false in
 lemma lam_unLam {Γ : Ctx} {A : Γ ⟶ U.{v}.Ty} (B : U.ext A ⟶ U.Ty) (f : Γ ⟶ U.Tm)
     (f_tp : f ≫ U.tp = UPi.Pi B) : UPi.lam (UPi.unLam B f f_tp) = f := by
-  simp only [U_Tm, lam, USig.SigAux, unLam, toCoreAsSmallEquiv.symm_apply_eq]
-  erw [toCoreAsSmallEquiv.apply_symm_apply]
-  rw [pi.lam_inversion]
+  have hf : toCoreAsSmallEquiv f ⋙ PGrpd.forgetToGrpd =
+      pi (toCoreAsSmallEquiv A) (toCoreAsSmallEquiv B) := by
+    have h := congrArg (toCoreAsSmallEquiv (Γ := Γ)) f_tp
+    change toCoreAsSmallEquiv (f ⋙ Ctx.coreAsSmallFunctor PGrpd.forgetToGrpd) = _ at h
+    rw [toCoreAsSmallEquiv_apply_comp_right] at h
+    exact h.trans (by simp [Pi])
+  refine toCoreAsSmallEquiv.injective ?_
+  dsimp only [lam, USig.SigAux, unLam]
+  exact (congrArg (pi.lam (toCoreAsSmallEquiv A)) (toCoreAsSmallEquiv.apply_symm_apply _)).trans
+    (pi.lam_inversion (toCoreAsSmallEquiv A) (toCoreAsSmallEquiv B) (toCoreAsSmallEquiv f) hf)
 
 end UPi
 

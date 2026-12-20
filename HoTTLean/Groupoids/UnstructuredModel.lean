@@ -90,28 +90,39 @@ variable {Γ : Grpd} {C : Type (v+1)} [Category.{v} C] {Δ : Grpd} (σ : Δ ⟶ 
 namespace U
 
 set_option backward.isDefEq.respectTransparency false in
+theorem substWk_eq_rfl (A : Γ ⟶ U.Ty.{v}) :
+    U.substWk σ A (σ ≫ A) rfl = pre (toCoreAsSmallEquiv A) σ := by
+  apply (U.disp_pullback A).hom_ext
+  · rw [substWk_var]
+    change toCoreAsSmallEquiv.symm (toPGrpd (toCoreAsSmallEquiv (σ ≫ A))) =
+      pre (toCoreAsSmallEquiv A) σ ⋙ toCoreAsSmallEquiv.symm (toPGrpd (toCoreAsSmallEquiv A))
+    rw [← toCoreAsSmallEquiv_symm_apply_comp_left, pre_toPGrpd]
+    rfl
+  · rw [substWk_disp]
+    exact (pre_comp_forget σ (toCoreAsSmallEquiv A)).symm
+
+set_option backward.isDefEq.respectTransparency false in
 theorem substWk_eq (A : Γ ⟶ U.Ty.{v}) (σA : Δ ⟶ U.Ty.{v}) (eq) :
     U.substWk σ A σA eq =
     map (eqToHom (by subst eq; rfl)) ⋙ pre (toCoreAsSmallEquiv A) σ := by
-  apply (U.disp_pullback A).hom_ext
-  · rw [substWk_var]
-    simp [var, Grpd.comp_eq_comp]
-    erw [← toCoreAsSmallEquiv_symm_apply_comp_left, Functor.assoc, pre_toPGrpd,
-      map_eqToHom_toPGrpd]
-    rfl
-  · rw [substWk_disp]
-    simp [Grpd.comp_eq_comp, Functor.assoc]
-    erw [pre_comp_forget, ← Functor.assoc, map_forget]
+  subst eq
+  rw [substWk_eq_rfl]
+  change pre (toCoreAsSmallEquiv A) σ =
+    map (eqToHom rfl) ⋙ pre (toCoreAsSmallEquiv A) σ
+  rw [eqToHom_refl, map_id_eq]
+  exact (Functor.id_comp _).symm
 
 set_option backward.isDefEq.respectTransparency false in
 @[simp] theorem sec_eq {Γ : Ctx} (α : Γ ⟶ U.{v}.Tm) (A : Γ ⟶ U.{v}.Ty) (hα : α ≫ U.tp = A) :
     U.sec _ α hα = sec (toCoreAsSmallEquiv A) (toCoreAsSmallEquiv α)
     (by rw [← hα, Grpd.comp_eq_comp, tp, toCoreAsSmallEquiv_apply_comp_right]) := by
   apply (U.disp_pullback _).hom_ext
-  . erw [sec_var, U_var, var, Grpd.comp_eq_comp,
-      ← toCoreAsSmallEquiv_symm_apply_comp_left, Equiv.eq_symm_apply, sec_toPGrpd]
-    rfl
-  . rw [sec_disp]
+  · rw [sec_var, U_var, var, Grpd.comp_eq_comp]
+    change α = sec (toCoreAsSmallEquiv A) (toCoreAsSmallEquiv α) _ ⋙
+      toCoreAsSmallEquiv.symm (toPGrpd (toCoreAsSmallEquiv A))
+    rw [← toCoreAsSmallEquiv_symm_apply_comp_left, sec_toPGrpd]
+    exact (toCoreAsSmallEquiv.symm_apply_apply α).symm
+  · rw [sec_disp]
     rfl
 
 end U

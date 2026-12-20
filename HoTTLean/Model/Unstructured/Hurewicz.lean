@@ -205,7 +205,7 @@ end Cylinder
 
 open Cylinder
 
-/-- An elementary formulation of Steve Awodey's natural model formulation of identity types,
+/-- An elementary formulation of Steve Awodey's unstructured universe formulation of identity types,
 in the presence of an interval.
 Unlike the original, this formulation does not require an object `I`, exponentials,
 or the presence of any limits (other than a terminal object and chosen pullbacks of the classifier)
@@ -318,6 +318,28 @@ lemma δ1_unpath' {Γ} {A : Γ ⟶ U0.Ty} (a0 a1 : Γ ⟶ U0.Tm) (a0_tp : a0 ≫
     cyl.δ1.app _ ≫ P0.unpath a0 a1 a0_tp a1_tp p p_tp = a1 :=
   δ1_unpath ..
 
+lemma Path_congr {Γ} {A A' : Γ ⟶ U0.Ty} {a0 a0' a1 a1' : Γ ⟶ U0.Tm}
+    (hA : A = A') (ha0 : a0 = a0') (ha1 : a1 = a1')
+    (a0_tp : a0 ≫ U0.tp = A) (a1_tp : a1 ≫ U0.tp = A)
+    (a0'_tp : a0' ≫ U0.tp = A') (a1'_tp : a1' ≫ U0.tp = A') :
+    P0.Path a0 a1 a0_tp a1_tp = P0.Path a0' a1' a0'_tp a1'_tp := by
+  subst hA ha0 ha1; rfl
+
+lemma path_congr {Γ} {A A' : Γ ⟶ U0.Ty} {p p' : cyl.I.obj Γ ⟶ U0.Tm}
+    (hA : A = A') (hp : p = p')
+    (p_tp : p ≫ U0.tp = cyl.π.app Γ ≫ A) (p'_tp : p' ≫ U0.tp = cyl.π.app Γ ≫ A') :
+    P0.path p p_tp = P0.path p' p'_tp := by
+  subst hA hp; rfl
+
+lemma unpath_congr {Γ} {A A' : Γ ⟶ U0.Ty} {a0 a0' a1 a1' p p' : Γ ⟶ U0.Tm}
+    (hA : A = A') (ha0 : a0 = a0') (ha1 : a1 = a1') (hp : p = p')
+    (a0_tp : a0 ≫ U0.tp = A) (a1_tp : a1 ≫ U0.tp = A)
+    (p_tp : p ≫ U0.tp = P0.Path a0 a1 a0_tp a1_tp)
+    (a0'_tp : a0' ≫ U0.tp = A') (a1'_tp : a1' ≫ U0.tp = A')
+    (p'_tp : p' ≫ U0.tp = P0.Path a0' a1' a0'_tp a1'_tp) :
+    P0.unpath a0 a1 a0_tp a1_tp p p_tp = P0.unpath a0' a1' a0'_tp a1'_tp p' p'_tp := by
+  subst hA ha0 ha1 hp; rfl
+
 lemma unpath_ext {Γ} (A : Γ ⟶ U0.Ty) (a0 a1 : Γ ⟶ U0.Tm) (p1 p2 : cyl.I.obj Γ ⟶ U0.Tm)
     (p1_tp : p1 ≫ U0.tp = cyl.π.app Γ ≫ A) (p2_tp : p2 ≫ U0.tp = cyl.π.app Γ ≫ A)
     (h : P0.path p1 p1_tp = P0.path p2 p2_tp)
@@ -325,8 +347,7 @@ lemma unpath_ext {Γ} (A : Γ ⟶ U0.Ty) (a0 a1 : Γ ⟶ U0.Tm) (p1 p2 : cyl.I.o
     (δ0_p2 : cyl.δ0.app Γ ≫ p2 = a0) (δ1_p2 : cyl.δ1.app Γ ≫ p2 = a1) : p1 = p2 := by
   rw [← P0.unpath_path (A := A) a0 a1 p1 p1_tp δ0_p1 δ1_p1]
   rw [← P0.unpath_path a0 a1 p2 p2_tp δ0_p2 δ1_p2]
-  rw! [h]
-  rfl
+  exact P0.unpath_congr rfl rfl rfl h _ _ _ _ _ _
 
 lemma unpath_comp {Γ Δ} (σ : Δ ⟶ Γ) {A : Γ ⟶ U0.Ty} (a0 a1 : Γ ⟶ U0.Tm) (a0_tp : a0 ≫ U0.tp = A)
     (a1_tp : a1 ≫ U0.tp = A) (p : Γ ⟶ U0.Tm) (p_tp : p ≫ U0.tp = P0.Path a0 a1 a0_tp a1_tp) :
@@ -398,7 +419,7 @@ I;(Γ.(x:A).Id(a,x) ---> Tm
 ```
 -/
 @[simp]
-abbrev ev : cyl.I.obj (U0.ext (P0.polymorphicIdIntro.weakenId a a_tp)) ⟶ U0.Tm :=
+abbrev ev : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶ U0.Tm :=
   P0.unpath' (A := disp .. ≫ A) (disp ..) (disp .. ≫ a) (var ..)
   (by cat_disch) (by simp) (var ..) (by simp)
 
@@ -417,7 +438,7 @@ I;Γ.(x:A).Id(a,x) ····> Γ.A -------> Tm
 
 -/
 @[inherit_doc ev]
-def substConsEv : cyl.I.obj (U0.ext (P0.polymorphicIdIntro.weakenId a a_tp)) ⟶ U0.ext A :=
+def substConsEv : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶ U0.ext A :=
   U0.substCons (cyl.π.app _ ≫ disp .. ≫ disp ..) A
   (P0.ev a a_tp) (by simp)
 
@@ -460,10 +481,9 @@ lemma I_map_reflInst_comp_substConsEv : cyl.I.map (P0.polymorphicIdIntro.reflIns
 def connectionLift : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶ U0.Tm :=
   hrwcz0.lift (disp .. ≫ disp .. ≫ P0.polymorphicIdIntro.refl a a_tp)
   (P0.substConsEv a a_tp ≫ P0.polymorphicIdIntro.weakenId a a_tp) (by
+    rw [P0.δ0_substConsEv_assoc a a_tp]
     simp only [motiveCtx, polymorphicIdIntro_Id, polymorphicIdIntro_refl, Functor.id_obj,
       Category.assoc, δ0_π'_app_assoc, δ1_π'_app_assoc, path_tp', ← Path_comp, weakenId]
-    rw! (transparency := .default) [P0.δ0_substConsEv_assoc a a_tp,
-      P0.δ0_substConsEv_assoc a a_tp, P0.δ0_substConsEv_assoc a a_tp]
     simp)
 
 @[reassoc (attr := simp)]
@@ -475,12 +495,17 @@ lemma connectionLift_comp [hrwcz0.IsUniform] :
     P0.connectionLift hrwcz0 (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) =
     cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
     P0.connectionLift hrwcz0 a a_tp := by
-  simp only [motiveCtx, polymorphicIdIntro_Id, connectionLift, polymorphicIdIntro_refl,
-    Functor.id_obj, ← path_comp, NatTrans.naturality_assoc, Functor.id_map, weakenId, motiveSubst,
-    ← Hurewicz.lift_comp, substWk_disp_assoc]
+  simp only [connectionLift, ← Hurewicz.lift_comp]
   congr 1
-  erw [← P0.substConsEv_comp_substWk_assoc]
-  simp [← Path_comp]
+  · simp [motiveSubst, substWk_disp_assoc, ← path_comp]
+  · simp only [motiveSubst]
+    have h := P0.substConsEv_comp_substWk_assoc σ a a_tp
+      (P0.polymorphicIdIntro.weakenId a a_tp)
+    have hweq := P0.polymorphicIdIntro.weakenId_comp σ a a_tp
+    trans P0.substConsEv (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) ≫
+        U0.substWk σ A (σ ≫ A) rfl ≫ P0.polymorphicIdIntro.weakenId a a_tp
+    · exact congrArg (P0.substConsEv (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) ≫ ·) hweq
+    · exact h
 
 lemma I_map_reflInst_comp_connectionLift [hrwcz0.IsUniform] [hrwcz0.IsNormal] :
     cyl.I.map (P0.polymorphicIdIntro.reflInst a a_tp) ≫ P0.connectionLift hrwcz0 a a_tp =
@@ -540,9 +565,54 @@ lemma connection_comp [hrwcz0.IsUniform] :
     P0.connection hrwcz0 (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) =
     cyl.I.map (cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp)) ≫
     P0.connection hrwcz0 (a) a_tp := by
-  simp only [connection]
-  rw! [connectionLift_comp _ _ _ _ a_tp]
-  simp [← unpath_comp, motiveSubst]
+  simp only [connection, unpath']
+  trans P0.unpath
+      (A := cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+        P0.substConsEv a a_tp ≫ U0.disp A ≫ A)
+      (cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+        P0.substConsEv a a_tp ≫ U0.disp A ≫ a)
+      (cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+        P0.substConsEv a a_tp ≫ U0.var A)
+      (by simp [a_tp]) (by simp)
+      (cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+        P0.connectionLift hrwcz0 a a_tp)
+      (by
+        have hlift : (cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+            P0.connectionLift hrwcz0 a a_tp) ≫ U0.tp =
+            cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+            P0.substConsEv a a_tp ≫ P0.polymorphicIdIntro.weakenId a a_tp := by
+          simp [connectionLift]
+        rw [hlift]
+        simp only [← Category.assoc, weakenId, polymorphicIdIntro_Id]
+        have hA : (cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+            P0.substConsEv a a_tp) ≫ U0.disp A ≫ A =
+            ((cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+              P0.substConsEv a a_tp) ≫ U0.disp A) ≫ A := by
+          simp [Category.assoc]
+        have ha0 : (cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+            P0.substConsEv a a_tp) ≫ U0.disp A ≫ a =
+            ((cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+              P0.substConsEv a a_tp) ≫ U0.disp A) ≫ a := by
+          simp [Category.assoc]
+        rw [← P0.Path_comp]
+        exact P0.Path_congr hA ha0 rfl _ _ _ _)
+  · have hsub := P0.substConsEv_comp_substWk σ a a_tp
+    have hA : P0.substConsEv (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) ≫
+        U0.disp (σ ≫ A) ≫ σ ≫ A =
+        cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+        P0.substConsEv a a_tp ≫ U0.disp A ≫ A := by
+      simp [substConsEv, motiveSubst, Category.assoc, substWk_disp_assoc]
+    have ha0 : P0.substConsEv (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) ≫
+        U0.disp (σ ≫ A) ≫ σ ≫ a =
+        cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+        P0.substConsEv a a_tp ≫ U0.disp A ≫ a := by
+      simp [substConsEv, motiveSubst, Category.assoc, substWk_disp_assoc]
+    have ha1 : P0.substConsEv (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) ≫ U0.var (σ ≫ A) =
+        cyl.I.map (P0.polymorphicIdIntro.motiveSubst σ a a_tp) ≫
+        P0.substConsEv a a_tp ≫ U0.var A := by
+      simpa [motiveSubst] using congrArg (· ≫ U0.var A) hsub
+    exact P0.unpath_congr hA ha0 ha1 (P0.connectionLift_comp hrwcz0 σ a a_tp) _ _ _ _ _ _
+  · exact P0.unpath_comp _ _ _ _ _ _ _
 
 lemma I_map_I_map_reflInst_comp_connection [hrwcz0.IsUniform] [hrwcz0.IsNormal] :
     cyl.I.map (cyl.I.map (P0.polymorphicIdIntro.reflInst a a_tp)) ≫ P0.connection hrwcz0 a a_tp =
@@ -553,7 +623,7 @@ lemma I_map_I_map_reflInst_comp_connection [hrwcz0.IsUniform] [hrwcz0.IsNormal] 
     (cyl.I.map (P0.polymorphicIdIntro.reflInst a a_tp) ≫ P0.substConsEv a a_tp ≫ U0.disp A ≫ a)
     (cyl.I.map (P0.polymorphicIdIntro.reflInst a a_tp) ≫ P0.substConsEv a a_tp ≫ U0.var A)
     <;> simp [a_tp, ← unpath_comp, reflInst, motiveInst]
-  erw [I_map_reflInst_comp_connectionLift]
+  exact P0.I_map_reflInst_comp_connectionLift hrwcz0 a a_tp
 
 /-- `symmConnection` is the symmetrically flipped homotopy `j i ⊢ χ i j` (of `connection`),
 visualised as
@@ -573,7 +643,9 @@ We need to switch the indices using `cyl.symm` since
 1. we need to do unpath lifting in the `j` direction (i.e. starting at `χ i 0 = refl a i`)
 2. we ultimately want a homotopy in the `i` direction (i.e. from `χ 0 j` to `χ 1 j`)
 -/
-def symmConnection := cyl.symm.app _ ≫ P0.connection hrwcz0 a a_tp
+def symmConnection :
+    cyl.I.obj (cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp)) ⟶ U0.Tm :=
+  cyl.symm.app (P0.polymorphicIdIntro.motiveCtx a a_tp) ≫ P0.connection hrwcz0 a a_tp
 
 @[simp]
 lemma symmConnection_tp : P0.symmConnection hrwcz0 a a_tp ≫ U0.tp =
@@ -585,30 +657,30 @@ lemma symmConnection_tp : P0.symmConnection hrwcz0 a a_tp ≫ U0.tp =
 @[simp]
 lemma δ0_symmConnection : cyl.δ0.app _ ≫ P0.symmConnection hrwcz0 a a_tp =
     cyl.π.app _ ≫ disp .. ≫ U0.disp A ≫ a := by
-  simp only [motiveCtx, Functor.id_obj, symmConnection, Functor.comp_obj,
-    δ0_app_I_obj_comp_symm_app_assoc]
-  erw [I_δ0_connection] -- FIXME
+  simp only [symmConnection, Functor.comp_obj, δ0_app_I_obj_comp_symm_app_assoc,
+    I_δ0_connection]
 
 @[simp]
 lemma I_δ0_symmConnection : cyl.I.map (cyl.δ0.app _) ≫ P0.symmConnection hrwcz0 a a_tp =
     cyl.π.app _ ≫ disp .. ≫ U0.disp A ≫ a := by
-  simp only [motiveCtx, Functor.id_obj, symmConnection, Functor.comp_obj,
-    I_map_δ0_app_comp_symm_app_assoc]
-  erw [δ0_connection] -- FIXME
+  have h := cyl.I_map_δ0_app_comp_symm_app_assoc
+    (P0.polymorphicIdIntro.motiveCtx a a_tp) (P0.connection hrwcz0 a a_tp)
+  exact h.trans (P0.δ0_connection hrwcz0 a a_tp)
 
 @[simp]
 lemma I_δ1_symmConnection : cyl.I.map (cyl.δ1.app _) ≫ P0.symmConnection hrwcz0 a a_tp =
     P0.ev a a_tp := by
-  simp only [motiveCtx, polymorphicIdIntro_Id, Functor.id_obj, symmConnection, Functor.comp_obj,
-    I_map_δ1_app_comp_symm_app_assoc]
-  erw [δ1_connection] -- FIXME
+  have h := cyl.I_map_δ1_app_comp_symm_app_assoc
+    (P0.polymorphicIdIntro.motiveCtx a a_tp) (P0.connection hrwcz0 a a_tp)
+  exact h.trans (P0.δ1_connection hrwcz0 a a_tp)
 
 lemma I_map_I_map_reflInst_comp_symmConnection [hrwcz0.IsUniform] [hrwcz0.IsNormal] :
     cyl.I.map (cyl.I.map (P0.polymorphicIdIntro.reflInst a a_tp)) ≫
     P0.symmConnection hrwcz0 a a_tp = cyl.π.app (cyl.I.obj Γ) ≫ cyl.π.app Γ ≫ a := by
-  simp only [symmConnection]
-  erw [cyl.symm.naturality_assoc]
-  simp [I_map_I_map_reflInst_comp_connection, symm_π_π'_app_assoc]
+  have hnat := cyl.symm.naturality_assoc (P0.polymorphicIdIntro.reflInst a a_tp)
+    (P0.connection hrwcz0 a a_tp)
+  dsimp only [Functor.comp_map] at hnat
+  simp only [symmConnection, hnat, I_map_I_map_reflInst_comp_connection, symm_π_π'_app_assoc]
 
 lemma symmConnection_comp [hrwcz0.IsUniform] :
     P0.symmConnection hrwcz0 (A := σ ≫ A) (σ ≫ a) (by simp [a_tp]) =
@@ -619,7 +691,7 @@ lemma symmConnection_comp [hrwcz0.IsUniform] :
   simp [symmConnection, connection_comp _ _ _ _ a_tp, ← this]
 
 /-- An auxiliary definition for `substConnection`. -/
-def pathSymmConnection : cyl.I.obj (U0.ext (P0.polymorphicIdIntro.weakenId a a_tp)) ⟶ U0.Tm :=
+def pathSymmConnection : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶ U0.Tm :=
  P0.path (Γ := cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp))
   (A := cyl.π.app _ ≫ disp .. ≫ disp .. ≫ A) (P0.symmConnection hrwcz0 a a_tp)
   (by simp)
@@ -634,17 +706,18 @@ lemma pathSymmConnection_tp : P0.pathSymmConnection hrwcz0 a a_tp ≫ U0.tp =
 @[simp]
 lemma δ0_pathSymmConnection : cyl.δ0.app _ ≫ P0.pathSymmConnection hrwcz0 a a_tp =
     disp .. ≫ disp .. ≫ P0.polymorphicIdIntro.refl a a_tp := by
-  simp only [polymorphicIdIntro_Id, Functor.id_obj, pathSymmConnection, motiveCtx, ← path_comp,
-    δ0_π'_app_assoc, polymorphicIdIntro_refl, NatTrans.naturality_assoc, Functor.id_map]
-  rw! (transparency := .default) [I_δ0_symmConnection]
-  simp
+  dsimp only [pathSymmConnection, polymorphicIdIntro_refl]
+  rw [← P0.path_comp]
+  trans (U0.disp (P0.polymorphicIdIntro.weakenId a a_tp) ≫ U0.disp A) ≫
+      P0.path (A := A) (cyl.π.app Γ ≫ a) (by simp [a_tp])
+  · rw [← P0.path_comp]
+    exact P0.path_congr (by simp) (by simp [I_δ0_symmConnection]) _ _
+  · exact Category.assoc _ _ _
 
 @[simp]
 lemma δ1_pathSymmConnection : cyl.δ1.app _ ≫ P0.pathSymmConnection hrwcz0 a a_tp =
     U0.var _ := by
-  simp only [polymorphicIdIntro_Id, Functor.id_obj, pathSymmConnection, motiveCtx, ← path_comp,
-    δ1_π'_app_assoc]
-  rw! (transparency := .default) [I_δ1_symmConnection]
+  simp only [pathSymmConnection, ← path_comp, I_δ1_symmConnection]
   simp
 
 lemma pathSymmConnection_comp [hrwcz0.IsUniform] :
@@ -666,15 +739,15 @@ lemma I_map_reflInst_comp_pathSymmConnection [hrwcz0.IsUniform] [hrwcz0.IsNormal
 such that at the start and end-points we have
 `(α 0, β 0) = (a, refl a)` and `(α 1, β 1) = (x, p)`.
 These equations are `δ0_substConnection` and `δ1_substConnection`, proven below. -/
-def substConnection : cyl.I.obj (U0.ext ((polymorphicIdIntro P0).weakenId a a_tp)) ⟶
+def substConnection : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶
     P0.polymorphicIdIntro.motiveCtx a a_tp :=
-  let χi1 : cyl.I.obj (U0.ext (P0.polymorphicIdIntro.weakenId a a_tp)) ⟶ U0.Tm :=
+  let χi1 : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶ U0.Tm :=
     (cyl.δ1.app _ ≫ P0.symmConnection hrwcz0 a a_tp)
   -- the unpath `i ⊢ χ i 1 : A` is the endpoint of the homotopy `symmConnection`
   -- that we cannot compute
-  let toΓ : cyl.I.obj (U0.ext ((polymorphicIdIntro P0).weakenId a a_tp)) ⟶ Γ :=
+  let toΓ : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶ Γ :=
     cyl.π.app _ ≫ disp .. ≫ disp ..
-  let toExtA : cyl.I.obj (U0.ext ((polymorphicIdIntro P0).weakenId a a_tp)) ⟶ U0.ext A :=
+  let toExtA : cyl.I.obj (P0.polymorphicIdIntro.motiveCtx a a_tp) ⟶ U0.ext A :=
     U0.substCons toΓ A χi1 (by aesop_cat)
   U0.substCons toExtA (P0.polymorphicIdIntro.weakenId a a_tp)
     (P0.pathSymmConnection hrwcz0 a a_tp) (by
@@ -688,14 +761,12 @@ lemma substConnection_var : P0.substConnection hrwcz0 a a_tp ≫ var .. =
 @[reassoc (attr := simp)]
 lemma δ0_substConnection : cyl.δ0.app _ ≫ P0.substConnection hrwcz0 a a_tp =
     disp .. ≫ disp .. ≫ reflInst _ a a_tp := by
-  simp only [polymorphicIdIntro_Id, Functor.id_obj, motiveCtx, substConnection, comp_substCons,
-    δ0_π'_app_assoc, ← cyl.δ1_naturality_assoc, polymorphicIdIntro_refl]
-  rw! (transparency := .default) [δ0_pathSymmConnection]
+  simp only [substConnection, comp_substCons, ← cyl.δ1_naturality_assoc,
+    δ0_pathSymmConnection, polymorphicIdIntro_refl]
   apply (disp_pullback ..).hom_ext
   · simp
   · apply (disp_pullback ..).hom_ext
-    · simp only [substCons_disp, substCons_var, Category.assoc, sec_var]
-      rw! (transparency := .default) [I_δ0_symmConnection]
+    · simp only [substCons_disp, substCons_var, I_δ0_symmConnection]
       simp
     · simp
 
@@ -705,9 +776,8 @@ lemma δ1_substConnection : cyl.δ1.app _ ≫ P0.substConnection hrwcz0 a a_tp =
   apply (disp_pullback ..).hom_ext
   · simp only [substCons_var, Category.id_comp]
   · apply (disp_pullback ..).hom_ext
-    · simp only [symmConnection, motiveCtx, Functor.comp_obj,
-        δ1_app_I_obj_comp_symm_app_assoc, cyl.δ1_naturality_assoc]
-      rw! (transparency := .default) [δ1_connection]
+    · simp only [symmConnection, Functor.comp_obj, δ1_app_I_obj_comp_symm_app_assoc,
+        cyl.δ1_naturality_assoc, δ1_connection]
       simp
     · simp
 
@@ -715,14 +785,12 @@ lemma δ1_substConnection : cyl.δ1.app _ ≫ P0.substConnection hrwcz0 a a_tp =
 lemma substConnection_comp_motiveSubst [hrwcz0.IsUniform] :
     P0.substConnection hrwcz0 (σ ≫ a) (by simp [a_tp]) ≫ motiveSubst _ σ a a_tp rfl =
     cyl.I.map (motiveSubst _ σ a a_tp) ≫ P0.substConnection hrwcz0 a a_tp := by
-  simp only [polymorphicIdIntro_Id, motiveCtx, motiveSubst]
   apply (disp_pullback ..).hom_ext
-  · simp only [Category.assoc, substWk_var]
-    erw [substConnection_var]
-    simp [substConnection, pathSymmConnection_comp _ _ _ _ a_tp]
+  · simp only [Category.assoc, motiveSubst, substWk_var, substConnection_var]
+    simp [pathSymmConnection_comp _ _ _ _ a_tp]
   · apply (disp_pullback ..).hom_ext
     · simp [substConnection, symmConnection_comp _ _ _ _ a_tp, δ1_naturality_assoc, motiveSubst]
-    · simp [substConnection]
+    · simp [substConnection, motiveSubst]
 
 /-- `substConnection` is *normal*. -/
 @[reassoc]
@@ -743,7 +811,8 @@ def polymorphicIdElim (hrwcz0 : Hurewicz cyl U0.tp) [hrwcz0.IsUniform] [hrwcz0.I
     [Hurewicz.IsNormal hrwcz1] : PolymorphicIdElim (polymorphicIdIntro P0) U1 where
   jElim a a_tp C c c_tp := cyl.δ1.app _ ≫ hrwcz1.lift (disp .. ≫ disp .. ≫ c)
     (substConnection P0 hrwcz0 a a_tp ≫ C)
-    (by rw [δ0_substConnection_assoc]; simp [c_tp]) -- FIXME simp failed
+    -- `simp` unfolds `@[simp] polymorphicIdIntro_Id` before matching `δ0_substConnection_assoc`.
+    (by rw [δ0_substConnection_assoc]; simp [c_tp])
   jElim_comp σ A a a_tp C c c_tp := by
     slice_rhs 1 2 => rw [← δ1_naturality]
     slice_rhs 2 3 => rw [← hrwcz1.lift_comp]
@@ -751,8 +820,7 @@ def polymorphicIdElim (hrwcz0 : Hurewicz cyl U0.tp) [hrwcz0.IsUniform] [hrwcz0.I
     · simp [motiveSubst, substWk_disp_assoc]
     · rw [substConnection_comp_motiveSubst_assoc]
   jElim_tp a a_tp C c c_tp := by
-    simp only [motiveCtx, polymorphicIdIntro_Id, Category.assoc, Hurewicz.lift_comp_self']
-    erw [δ1_substConnection_assoc] -- FIXME simp, rw failed
+    simp only [Category.assoc, Hurewicz.lift_comp_self', δ1_substConnection_assoc]
   reflSubst_jElim {Γ A} a a_tp C c c_tp := calc _
     _ = cyl.δ1.app Γ ≫ cyl.I.map (reflInst _ a a_tp) ≫
         hrwcz1.lift (U0.disp (weakenId _ a a_tp) ≫ U0.disp A ≫ c)
