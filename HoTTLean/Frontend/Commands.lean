@@ -31,7 +31,6 @@ partial def getAxiomsUMaxM (E : Q(Axioms Name)) : TypecheckerM Q(Nat) := do
   | .other =>
     if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
       let E' : Q(Axioms Name) ← Lean.Meta.unfoldDefinition E
-      have : $E' =Q $E := .unsafeIntro
       getAxiomsUMaxM E'
     else
       return q(($E).uMax)
@@ -91,11 +90,9 @@ private partial def peelPolyName (cur : Lean.Expr) (acc : List Lean.Expr) :
     let args := cur.getAppArgs
     peelPolyName args[0]! (args[1]! :: acc)
   else
-    try
-      let base ← unsafe Lean.Meta.evalExpr Name q(Name) cur
-      return some (base, acc)
-    catch _ =>
-      return none
+    match ← decodeNameExpr? cur with
+    | some base => return some (base, acc)
+    | none => return none
 
 /-- Reconstruct a `CheckedAx` term from an axiom entry name (such as `sorryAx` or a
 polymorphic/monomorphic user axiom). -/
@@ -125,7 +122,6 @@ private partial def collectAxDepsFromAxioms (E : Q(Axioms Name)) (acc : Array Le
   | .other =>
     if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
       let E' : Q(Axioms Name) ← Lean.Meta.unfoldDefinition E
-      have : $E' =Q $E := .unsafeIntro
       collectAxDepsFromAxioms E' acc uMax
     else
       return (acc, uMax)
@@ -187,7 +183,8 @@ private partial def proveSnocCompat (E : Q(Axioms Name)) (c : Q(Name))
   | .other =>
     if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
       let E' : Q(Axioms Name) ← Lean.Meta.unfoldDefinition E
-      have : $E' =Q $E := .unsafeIntro
+      let eq ← assertDefEqQ q($E') q($E)
+      have : $E' =Q $E := eq.down
       match ← proveSnocCompat E' c A l with
       | some pf => return some q($pf)
       | none => return none
@@ -234,10 +231,13 @@ def computeAxiomsM (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
       match ← reduceAxFields axExpr with
       | some (lE, nE, tE) => pure (lE, nE, tE)
       | none => pure (q(($ax).l), q(($ax).name), q(($ax).tp))
-    have : $axLRaw =Q ($ax).l := .unsafeIntro
+    let eqL ← assertDefEqQ q($axLRaw) q(($ax).l)
+    have : $axLRaw =Q ($ax).l := eqL.down
     let ⟨axL, haxL⟩ ← simplifyNatM axLRaw
-    have : $axName =Q ($ax).name := .unsafeIntro
-    have : $axTp =Q ($ax).tp := .unsafeIntro
+    let eqN ← assertDefEqQ q($axName) q(($ax).name)
+    have : $axName =Q ($ax).name := eqN.down
+    let eqT ← assertDefEqQ q($axTp) q(($ax).tp)
+    have : $axTp =Q ($ax).tp := eqT.down
     have E' : Q(Axioms Name) := E
     have Ewf' : Q(($E').Wf) := Ewf
     let lk ← try

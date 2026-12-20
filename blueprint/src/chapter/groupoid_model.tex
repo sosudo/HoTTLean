@@ -44,7 +44,7 @@ avoiding presheaf embeddings altogether.
 \medskip
 
 \begin{defn}[The display map classifier]
-  \label{defn:GroupoidNM}
+  \label{defn:GroupoidStructuredU}
   \uses{defn:PCat, defn:NaturalModel, cor:GroupoidPiClan}
   \lean{GroupoidModel.U, GroupoidModel.tpClovenIsofibration, GroupoidModel.StructuredU}
   \leanok
@@ -141,7 +141,7 @@ avoiding presheaf embeddings altogether.
 
 \begin{cor}[The display map classifier is presentable]
   \label{prop:ContextExtension}
-  \uses{defn:GroupoidNM, defn:GroupoidGrothendieck}
+  \uses{defn:GroupoidStructuredU, defn:GroupoidGrothendieck}
   \lean{GroupoidModel.IsPullback.disp_pullback}
   \leanok
   For any small groupoid $\Ga$ and morphism $A : \Ga \to \Type$ in $\grpd$,
@@ -244,7 +244,7 @@ instead of fibrations.
 
 \medskip
 
-\begin{prop}[Strictly coherent pullback]\label{prop:GroupoidNM.Substitution}
+\begin{prop}[Strictly coherent pullback]\label{prop:GroupoidStructuredU.Substitution}
   Let $\si : \De \to \Ga$ be a functor between groupoids.
   Since display maps are pullbacks
   of the classifier $U : \ptgrpd \to \grpd$ we have
@@ -620,7 +620,7 @@ and rebuild the required fibration by exponentiation in the slice.
 \section{Classifying type dependency}
 
 \begin{prop}[$\Poly{\tp}$ classifies type dependency]\label{prop:GroupoidPtpUniversalProperty}
-  \uses{defn:GroupoidNM, prop:UvPoly.equiv}
+  \uses{defn:GroupoidStructuredU, prop:UvPoly.equiv}
   Specialized to $\tp : \Term \to \Type$ in the $\pi$-clan $(\grpd, \mathsf{SplitIsofibration})$,
   the characterizing property of polynomial endofunctors
   \ref{prop:UvPoly.equiv} says that a morphism
@@ -710,8 +710,8 @@ and rebuild the required fibration by exponentiation in the slice.
 \end{tikzcd}\end{center}
 \end{proof}
 
-\begin{defn}[Interpretation of $\Pi$ types]\label{defn:GroupoidNMPi}
-  \uses{defn:GroupoidNM, defn:GroupoidPi, prop:GroupoidPtpUniversalProperty, lem:GroupoidBeckChevalleyIffNatural, defn:NaturalModelPi}
+\begin{defn}[Interpretation of $\Pi$ types]\label{defn:GroupoidStructuredUPi}
+  \uses{defn:GroupoidStructuredU, defn:GroupoidPi, prop:GroupoidPtpUniversalProperty, lem:GroupoidBeckChevalleyIffNatural, defn:NaturalModelPi}
   \lean{GroupoidModel.UMonomorphicPi, GroupoidModel.instPiSeqLiftSeq, Model.StructuredUniverse.UHomSeq.PiSeq}
   \leanok
   We define the morphism
@@ -955,8 +955,8 @@ and rebuild the required fibration by exponentiation in the slice.
 
 \medskip
 
-\begin{defn}[Interpretation of $\Si$]\label{defn:GroupoidNMSigma}
-  \uses{defn:GroupoidNM, defn:GroupoidSigma, lem:GroupoidBeckChevalleyIffNatural, defn:GroupoidQ, defn:NaturalModelSigma}
+\begin{defn}[Interpretation of $\Si$]\label{defn:GroupoidStructuredUSigma}
+  \uses{defn:GroupoidStructuredU, defn:GroupoidSigma, lem:GroupoidBeckChevalleyIffNatural, defn:GroupoidQ, defn:NaturalModelSigma}
   \lean{GroupoidModel.USig, GroupoidModel.instSigSeqLiftSeq, Model.StructuredUniverse.UHomSeq.SigSeq}
   \leanok
   We define the morphism
@@ -1007,8 +1007,8 @@ and rebuild the required fibration by exponentiation in the slice.
 
 \section{Identity types}
 
-\begin{defn}[Identity formation and introduction]\label{defn:GroupoidNMId}
-  \uses{defn:GroupoidNM, defn:NaturalModelId}
+\begin{defn}[Identity formation and introduction]\label{defn:GroupoidStructuredUId}
+  \uses{defn:GroupoidStructuredU, defn:NaturalModelId}
   \lean{GroupoidModel.UPath}
   \leanok
   To define the identity-introduction commutative square in $(\grpd, \mathsf{SplitIsofibration})$
@@ -1057,7 +1057,7 @@ and rebuild the required fibration by exponentiation in the slice.
 
 \begin{lemma}
   \label{lem:GroupoidI}
-  \uses{defn:GroupoidNMId}
+  \uses{defn:GroupoidStructuredUId}
   We construct the pullback $I = U_1.\mathsf{ext}\,\Id = (\tp_0 \times_{\Type_0} \tp_0) \cdot \Id$ in $\grpd$ (corresponding to $I'$ in $\Cat$)
 \begin{center}\begin{tikzcd}
 	\Term_0 \\
@@ -1172,7 +1172,7 @@ and rebuild the required fibration by exponentiation in the slice.
   $\Star{\rho}_{\Term_2} \circ (a, \ga) = (a, \ga \circ a^*\rho) = (a, \ga \circ \mathsf{reflInst}_a)$.
 \end{proof}
 
-\begin{defn}[Identity elimination]\label{defn:GroupoidNMId.J}
+\begin{defn}[Identity elimination]\label{defn:GroupoidStructuredUId.J}
   \uses{defn:GroupoidInterval, prop:GroupoidPathObjectFibrant, lem:GroupoidT, defn:NaturalModelId}
   \lean{GroupoidModel.hurewiczUTp, GroupoidModel.UId, GroupoidModel.instIdSeqLiftSeq, Model.StructuredUniverse.UHomSeq.IdSeq}
   \leanok
@@ -1206,9 +1206,9 @@ and rebuild the required fibration by exponentiation in the slice.
   (\texttt{Id.IsCoherent}).
 \end{proof}
 
-\begin{prop}\label{prop:GroupoidNMId.JSection}
-  \uses{defn:GroupoidNMId.J, prop:GroupoidI.epComputation}
-  The elimination map $\J : T \to \Poly{q}{\Term_2}$ defined via \ref{defn:GroupoidNMId.J}
+\begin{prop}\label{prop:GroupoidStructuredUId.JSection}
+  \uses{defn:GroupoidStructuredUId.J, prop:GroupoidI.epComputation}
+  The elimination map $\J : T \to \Poly{q}{\Term_2}$ defined via \ref{defn:GroupoidStructuredUId.J}
   is a coherent section of $\ep : \Poly{q}{\Term_2} \to T$.
 \end{prop}
 \begin{proof}
@@ -1228,8 +1228,8 @@ and rebuild the required fibration by exponentiation in the slice.
 
 \section{Universe hierarchy and Russell embeddings}
 
-\begin{defn}[Universe embeddings in the groupoid $\pi$-clan]\label{defn:GroupoidNMDiscreteU}
-  \uses{defn:GroupoidNM, defn:NaturalModelRussell, defn:GroupoidNMPi, defn:GroupoidNMSigma, defn:GroupoidNMId.J}
+\begin{defn}[Universe embeddings in the groupoid $\pi$-clan]\label{defn:GroupoidStructuredUDiscreteU}
+  \uses{defn:GroupoidStructuredU, defn:NaturalModelRussell, defn:GroupoidStructuredUPi, defn:GroupoidStructuredUSigma, defn:GroupoidStructuredUId.J}
   \lean{GroupoidModel.U.asSmallClosedType, GroupoidModel.U.isoExtAsSmallClosedType, GroupoidModel.U.lift, GroupoidModel.liftSeq}
   \leanok
   In Lean's cumulative universe hierarchy, we take ambient contexts to live in

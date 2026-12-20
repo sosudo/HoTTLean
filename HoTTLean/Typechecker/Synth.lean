@@ -43,6 +43,33 @@ using `Lean.Name.mkNum`. For monomorphic axioms (`ls = []`), returns `base` unch
 def polyAxName (base : Lean.Name) (ls : List Nat) : Lean.Name :=
   ls.foldl Lean.Name.mkNum base
 
+/-- Decode a closed `Lean.Name` expression without `evalExpr`. -/
+partial def decodeNameExpr? (e : Lean.Expr) (fuel : Nat := 32) :
+    Lean.MetaM (Option Lean.Name) := do
+  match fuel with
+  | 0 => return none
+  | fuel + 1 =>
+    if e.isConstOf ``Lean.Name.anonymous then
+      return some .anonymous
+    if e.isAppOfArity ``Lean.Name.mkStr 2 || e.isAppOfArity ``Lean.Name.str 2 then
+      let args := e.getAppArgs
+      let some p ← decodeNameExpr? args[0]! fuel | return none
+      let sE ← Lean.Meta.whnf args[1]!
+      let .lit (.strVal s) := sE | return none
+      return some (.str p s)
+    if e.isAppOfArity ``Lean.Name.mkNum 2 || e.isAppOfArity ``Lean.Name.num 2 then
+      let args := e.getAppArgs
+      let some p ← decodeNameExpr? args[0]! fuel | return none
+      let nE ← Lean.Meta.whnf args[1]!
+      let some n ← Lean.Meta.getNatValue? nE | return none
+      return some (.num p n)
+    if let some e' ← Lean.Meta.unfoldDefinition? e then
+      return ← decodeNameExpr? e' fuel
+    let e' ← Lean.Meta.whnfCore e
+    if e' != e then
+      return ← decodeNameExpr? e' fuel
+    return none
+
 private partial def decomposePolyNameGo (cur : Lean.Expr) (acc : List Q(Nat)) :
     Lean.MetaM (Option (Lean.Name × List Q(Nat))) := do
   if cur.isAppOfArity ``Lean.Name.mkNum 2 then
@@ -54,11 +81,9 @@ private partial def decomposePolyNameGo (cur : Lean.Expr) (acc : List Q(Nat)) :
   else if acc.isEmpty then
     return none
   else
-    try
-      let base ← unsafe Lean.Meta.evalExpr Lean.Name (q(Lean.Name)) cur
-      return some (base, acc)
-    catch _ =>
-      return none
+    match ← decodeNameExpr? cur with
+    | some base => return some (base, acc)
+    | none => return none
 
 private def decomposePolyName (e : Q(Lean.Name)) :
     Lean.MetaM (Option (Lean.Name × List Q(Nat))) :=
