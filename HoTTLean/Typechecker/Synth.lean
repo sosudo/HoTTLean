@@ -61,7 +61,9 @@ partial def decodeNameExpr? (e : Lean.Expr) (fuel : Nat := 32) :
       let args := e.getAppArgs
       let some p ← decodeNameExpr? args[0]! fuel | return none
       let nE ← Lean.Meta.whnf args[1]!
-      let some n ← Lean.Meta.getNatValue? nE | return none
+      let n? ← if nE.isConstOf ``Nat.zero then pure (some 0)
+        else Lean.Meta.getNatValue? nE
+      let some n := n? | return none
       return some (.num p n)
     if let some e' ← Lean.Meta.unfoldDefinition? e then
       return ← decodeNameExpr? e' fuel

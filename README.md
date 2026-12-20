@@ -59,9 +59,9 @@ and of our model definitions (for external reasoning)
 can be found under `HoTTLeanTest/`:
 - `HoTTLeanTest/basic.lean` and `HoTTLeanTest/import.lean` exercise the frontend,
   certifying typechecker, and external universe polymorphism.
-- `HoTTLeanTest/unitt` specifies a type theory with a unit type and interprets it into the
+- `HoTTLeanTest/unitt.lean` specifies a type theory with a unit type and interprets it into the
   structured groupoid π-clan model (`GroupoidModel.liftSeq`).
-- `HoTTLeanTest/hott0` defines HoTT0,
+- `HoTTLeanTest/hott0.lean` defines HoTT0,
   a version of HoTT where univalence only holds for h-sets, and proves the structure identity
   principle for set-magmas (`HoTT0.magma_eq_of_equiv`, `#165`) from `funext₀₀` and `setUv₀₀`
   with zero extra axioms and zero `sorry`.
@@ -84,4 +84,5 @@ A target for HoTTLean is to eventually allow interpreting theorems of GroundZero
 in such a way.
 This is not quite feasible _yet_
 because HoTTLean does not currently support (higher) inductive types,
-and our model construction is not yet complete.
+and while the Π/Σ/Id groupoid π-clan model in `HoTTLean.Groupoids` is `sorry`-free,
+full univalence and HITs remain unformalized.

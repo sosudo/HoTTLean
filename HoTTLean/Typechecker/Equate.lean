@@ -68,7 +68,7 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       gcongr
     )
   | ~q(.Id $k $vA $va $vb), ~q(.Id $m $vA' $va' $vb') => do
-    have : $k =Q $m := .unsafeIntro
+    let keq ← equateNatM q($k) q($m)
     let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
     let aeq ← equateTm q($d) q($k) q($vA) q($va) q($va')
     let beq ← equateTm q($d) q($k) q($vA) q($vb) q($vb')
@@ -76,6 +76,7 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       introv _ vT vU
       have ⟨_, _, _, _, vA, va, vb, eq⟩ := vT.inv_Id
       have ⟨_, _, _, _, vA', va', vb', eq'⟩ := vU.inv_Id
+      have hkm : $k = $m := $keq
       subst_vars
       apply eq.trans_tp _ |>.trans_tp eq'.symm_tp
       have Aeq := $Aeq rfl vA vA'
@@ -282,13 +283,14 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
       apply EqTm.refl_tm eqt.wf_right
     )
   | ~q(.app $k _ $vA $nf $va), ~q(.app $m _ _ $nf' $va') => do
-    have : $k =Q $m := .unsafeIntro
+    let keq ← equateNatM q($k) q($m)
     let feq ← equateNeutTm q($d) q($nf) q($nf')
     let aeq ← equateTm q($d) q($k) q($vA) q($va) q($va')
     return q(by as_aux_lemma =>
       introv _ nt nu
       have ⟨_, _, _, _, _, B, vA, nf, va, eqt, eq⟩ := nt.inv_app
       have ⟨_, _, _, _, _, B', vA', nf', va', eqt', eq'⟩ := nu.inv_app
+      have hkm : $k = $m := $keq
       subst_vars
       have ⟨Peq, feq⟩ := $feq rfl nf nf'
       have ⟨l₁, l₂, _, Aeq, Beq⟩ := Peq.inv_pi
@@ -346,8 +348,8 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
         exact EqTm.cong_snd Aeq Beq peq
     )
   | ~q(.idRec $k $k' $vA $va $cM $vr $nh), ~q(.idRec $m $m' $vA' $va' $cM' $vr' $nh') => do
-    have : $k =Q $m := .unsafeIntro
-    have : $k' =Q $m' := .unsafeIntro
+    let keq ← equateNatM q($k) q($m)
+    let keq' ← equateNatM q($k') q($m')
     let heq ← equateNeutTm q($d) q($nh) q($nh')
     let ⟨Mx, Mxpost⟩ ← forceClos₂Tp
       q($d) q($k) q($k) q($vA) q(.Id $k $vA $va (.neut (.bvar $d) $vA)) q($cM)
@@ -360,6 +362,8 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
       introv _ nt nu
       have ⟨_, _, _, _, _, _, _, vA, va, cM, vr, nh, eqt, eq⟩ := nt.inv_idRec
       have ⟨_, _, _, _, _, _, _, vA', va', cM', vr', nh', eqt', eq'⟩ := nu.inv_idRec
+      have hkm : $k = $m := $keq
+      have hkm' : $k' = $m' := $keq'
       subst_vars
       have ⟨eqId, heq⟩ := $heq rfl nh nh'
       have ⟨Aeq, aeq, beq⟩ := eqId.inv_Id
