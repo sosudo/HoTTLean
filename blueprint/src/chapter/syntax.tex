@@ -76,19 +76,27 @@ To reduce elaboration time and proof-term duplication while keeping all
 \texttt{safety := .safe} (\texttt{bench/measure.lean} additionally sets
 \texttt{Elab.async := false}), the certifying typechecker
 applies five targeted optimizations:
-(i) in \texttt{HoTTLean/Typechecker/Synth.lean}, \texttt{proveNameNe} and
-\texttt{proveCompatEqM} peel \texttt{Lean.Name.mkNum} / \texttt{Lean.Name.num} and
-cancel trailing \texttt{Nat.succ} / \texttt{+ k} structurally without runtime
-\texttt{simp} tactics, eliminating the duplicate \texttt{proveNameNe} call in
-\texttt{lookupAxiomM} and restoring metavariable state and \texttt{MessageLog} on
-every failing speculative branch (including \texttt{proveByOmega} in
-\texttt{HoTTLean/Typechecker/Util.lean});
-(ii) \texttt{HoTTLean/Typechecker/Cache.lean} adds per-run \texttt{TypecheckerM}
-caches for \texttt{lookupAxiomM}, \texttt{checkAxiomsLeM},
-\texttt{getAxiomsUMaxEqM}, \texttt{proveNameEqM?}, \texttt{proveNameNeM},
-\texttt{proveExprEqM?}, \texttt{proveCompatEqM}, \texttt{evalSynthLvlM},
-\texttt{evalSynthLvlFastM}, \texttt{simplifyNatM}, \texttt{proveLeMaxM?},
-\texttt{equateNatM}, \texttt{ltNatM}, and \texttt{leNatM}, shared across
+(i) in \texttt{HoTTLean/Typechecker/Synth.lean}, \texttt{proveNameNe} (via
+\texttt{proveNameNeStruct}) peels \texttt{Lean.Name.mkNum} / \texttt{Lean.Name.num}
+and falls back to \texttt{proveByOmega} (\texttt{HoTTLean/Typechecker/Util.lean}),
+which runs a guarded \texttt{try simp only [Nat.add\_zero, Nat.succ\_eq\_add\_one]}
+when \texttt{needsSimp} holds before \texttt{omega}; separately,
+\texttt{cancelNatEqHyp} runs inside \texttt{peelNameEqHyps} and
+\texttt{proveCompatEqGo} (the worker for \texttt{proveCompatEqM}), which applies a
+guarded \texttt{try simp only [Nat.add\_zero, Nat.succ\_eq\_add\_one] at *} when
+\texttt{maxNodes $\le$ 6} and \texttt{needsSimp} hold before \texttt{exfalso; omega}.
+These changes also eliminate the duplicate \texttt{proveNameNeM} call in
+\texttt{lookupAxiomM} (which calls the cached \texttt{proveNameNeM} and passes
+\texttt{skipNe := true} to \texttt{proveCompatEqM}, while \texttt{proveNameNe}
+is the uncached wrapper) and restore metavariable state and \texttt{MessageLog} on
+every failing speculative branch;
+(ii) \texttt{HoTTLean/Typechecker/Cache.lean} (\texttt{TypecheckerM.Caches}) holds
+36 \texttt{Std.HashMap} memoization fields total: 22 core NbE/typechecker fields
+plus 14 newly added fields (\texttt{evalSynthLvl}, \texttt{evalSynthLvlFast},
+\texttt{lookupAxiom}, \texttt{checkAxiomsLe}, \texttt{getAxiomsUMaxEq},
+\texttt{proveNameEq?}, \texttt{proveNameNe}, \texttt{proveExprEq?},
+\texttt{proveCompatEq}, \texttt{simplifyNat}, \texttt{proveLeMax?},
+\texttt{equateNat}, \texttt{ltNat}, and \texttt{leNat}), shared across
 \texttt{computeAxiomsM} and checking in \texttt{HoTTLean/Frontend/Commands.lean};
 (iii) constructor guards (\texttt{isExprTpCtor}, \texttt{isExprTmCtor},
 \texttt{isValTpCtor}) skip unnecessary \texttt{Lean.Meta.whnf} calls in
@@ -104,6 +112,32 @@ per-step typeclass synthesis, and \texttt{evalTm}/\texttt{evalNeutTm} index
 \texttt{addCheckedDef} \texttt{let}-binds \texttt{wf\_nfTp} before maximal sharing,
 and \texttt{bench/measure.lean} computes \texttt{uMax} post-\texttt{\#143} and
 fixes \texttt{sz\_nfTp\_deep} to report \texttt{vT.numObjs}.
+
+\paragraph{Application-spine and neutral-equality optimizations (\texttt{\#165}).}
+Two further certifying-typechecker optimizations eliminate quadratic blowup on
+deeply applied terms without relaxing kernel checking:
+(i) in \texttt{HoTTLean/Typechecker/Equate.lean}, \texttt{SynthLean.equateTm}
+short-circuits syntactically equal neutrals (\texttt{nt == nu}) directly via
+\texttt{SynthLean.equateNeutTm} before dispatching on \texttt{.pi}/\texttt{.sigma}/%
+\texttt{.univ} ($\eta$-expansion) and \texttt{.Id} type constructors;
+(ii) in \texttt{HoTTLean/Typechecker/Synth.lean}, the linear-time fast path
+\texttt{SynthLean.synthAppSpine?} handles application spines headed by a
+\texttt{CheckedDef.val} or \texttt{CheckedAx.val}, reusing the head's closed
+\texttt{wf\_tp} via \texttt{SynthLean.WfTp.inv\_pi} and \texttt{WfTm.app} instead
+of re-checking every intermediate $\Pi$-body annotation with \texttt{checkTp}.
+
+\paragraph{Tactic and interpretation test additions (\texttt{\#155}, \texttt{\#176}).}
+\texttt{HoTTLean/Tactic/MutualInduction.lean} provides the
+\texttt{mutual\_induction} tactic (\texttt{: tactic}, elaborated by
+\texttt{elabMutualInduction} for single-goal mode and
+\texttt{elabMutualInductionAll} for multi-goal \texttt{*} mode) together with the
+separate \texttt{mutual\_theorems} command (\texttt{: command}, elaborated via
+\texttt{elab\_rules : command}) to declare and prove mutually inductive theorems
+cleanly.
+In the test suite, \texttt{HoTTLeanTest/unitt.lean} declares the \texttt{unitt}
+theory with a unit type (\texttt{UniTT.Unit}) and constructs a well-formed
+interpretation \texttt{UniTT.I} (\texttt{UniTT.I\_wf}) into the structured
+groupoid $\pi$-clan model \texttt{GroupoidModel.liftSeq} (see Chapter~4).
 
 \textbf{The Context Rules}
 \[
@@ -275,3 +309,47 @@ $$\text{UASet}: \prod_{x : \text{Set}} \prod_{y : \text{Set}} \text{Id}_{\text{S
 
 \textbf{Function Extensionality}
 $$\text{FunExt}: \prod_{a : \text{U}} \prod_{b : \text{U}} \prod_{f : \text{El}(a) \to \text{El}(b)} \prod_{g : \text{El}(a) \to \text{El}(b)}\Big( \prod_{\alpha : \text{El}(a)}\text{id}_{\text{El(b)}}(f\alpha,g\alpha)\Big) \simeq \text{id}_{\text{El}(a) \to \text{El}(b)}(f,g)$$
+
+\section{Structure identity principle for set-magmas (\texttt{\#165})}
+
+In \texttt{HoTTLeanTest/hott0.lean}, the theory \texttt{hott0} assumes only
+\texttt{HoTT0.funext}$_{00}$ and \texttt{HoTT0.setUv}$_{00}$
+and establishes the structure identity principle for magmas whose underlying
+types are sets, with zero extra axioms, zero \texttt{sorry}, and default
+\texttt{maxHeartbeats}.
+
+\begin{defn}[Magma and magma equivalence]
+  \label{defn:HoTT0Magma}
+  \lean{HoTT0.magma, HoTT0.magma_equiv}
+  \leanok
+  A \emph{magma} (\texttt{HoTT0.magma}) is a pair $(A, \mu)$ with $A : \mathrm{U}$
+  and $\mu : A \to A \to A$.
+  A \emph{magma equivalence} (\texttt{HoTT0.magma\_equiv}) from $M$ to $N$ consists
+  of a map $f : M.\mathrm{carrier} \to N.\mathrm{carrier}$, a bi-invertible
+  equivalence witness \texttt{isEquiv}$_{00}$ \texttt{f}, and a homomorphism proof
+  $\forall x\,y,\, \mathrm{Id}(f(M.\mathrm{op}\,x\,y),\, N.\mathrm{op}\,(f\,x)\,(f\,y))$.
+\end{defn}
+
+\begin{lemma}[Retraction and transport of binary operations]
+  \label{lemma:HoTT0TransportOp}
+  \lean{HoTT0.equiv_retraction, HoTT0.transport_op}
+  \leanok
+  For any bi-invertible equivalence $e : \mathrm{isEquiv}_{00}(f)$, the left inverse
+  $e.\mathrm{fst}$ is also a right inverse (\texttt{HoTT0.equiv\_retraction}).
+  For sets $A, B$, transporting a binary operation $\mathrm{op} : A \to A \to A$
+  along the carrier path induced by \texttt{HoTT0.setUv}$_{00}$ yields a
+  function pointwise equal to $(b_1, b_2) \mapsto f(\mathrm{op}(e.\mathrm{fst}\,b_1,
+  e.\mathrm{fst}\,b_2))$ (\texttt{HoTT0.transport\_op}).
+\end{lemma}
+
+\begin{prop}[Magma structure identity principle]
+  \label{prop:HoTT0MagmaSIP}
+  \lean{HoTT0.magma_eq_of_equiv}
+  \leanok
+  If $M$ and $N$ are magmas whose carriers satisfy \texttt{isSet}$_0$,
+  then every \texttt{HoTT0.magma\_equiv M N} yields an identity
+  \texttt{Identity M N} (\texttt{HoTT0.magma\_eq\_of\_equiv}), proved via
+  \texttt{HoTT0.magma\_eq\_of\_carrier\_eq}, \texttt{HoTT0.setUv\_carrier\_eq},
+  and \texttt{HoTT0.setUv\_transport\_eq} from \texttt{HoTT0.funext}$_{00}$
+  and \texttt{HoTT0.setUv}$_{00}$.
+\end{prop}

@@ -21,8 +21,8 @@ It currently contains the following components:
   These are being upstreamed to Mathlib.
 
 Documentation of the Lean code can be found
-[here](https://sinhp.github.io/HoTTLean/docs/).
-We also maintain [a blueprint](https://sinhp.github.io/HoTTLean/) covering π-clan
+[here](https://sosudo.github.io/HoTTLean/docs/).
+We also maintain [a blueprint](https://sosudo.github.io/HoTTLean/) covering π-clan
 polynomials, structured universe semantics, interpretation soundness, and the groupoid model.
 Relevant papers to this project are listed below
 - [A Certifying Proof Assistant for Synthetic
@@ -33,12 +33,12 @@ Mathematics in Lean](https://voidma.in/assets/papers/2026nawrocki_certifying_pro
 ### Dependencies
 
 We rely on [Mathlib](https://github.com/leanprover-community/mathlib4)
-and [Poly](https://github.com/sinhp/Poly/),
+and [Poly](https://github.com/sosudo/Poly),
 a formalization of polynomial functors.
 
 ### How can I try out HoTTLean?
 
-First make sure that [Lean is installed](https://lean-lang.org/install/).
+HoTTLean targets Lean `v4.34.1`. First make sure that [Lean is installed](https://lean-lang.org/install/).
 Clone this repository,
 then in a terminal execute
 
@@ -51,13 +51,20 @@ lake build
 lake test
 ```
 
+(The legacy `HoTTLean.Model.Natural` library remains buildable separately via
+`lake build NaturalModel`.)
+
 Examples demonstrating the usage of SynthLean (for internal reasoning)
 and of our model definitions (for external reasoning)
 can be found under `HoTTLeanTest/`:
+- `HoTTLeanTest/basic.lean` and `HoTTLeanTest/import.lean` exercise the frontend,
+  certifying typechecker, and external universe polymorphism.
 - `HoTTLeanTest/unitt` specifies a type theory with a unit type and interprets it into the
   structured groupoid π-clan model (`GroupoidModel.liftSeq`).
 - `HoTTLeanTest/hott0` defines HoTT0,
-  a version of HoTT where univalence only holds for h-sets.
+  a version of HoTT where univalence only holds for h-sets, and proves the structure identity
+  principle for set-magmas (`HoTT0.magma_eq_of_equiv`, `#165`) from `funext₀₀` and `setUv₀₀`
+  with zero extra axioms and zero `sorry`.
 
 ### Can I contribute to HoTTLean?
 
