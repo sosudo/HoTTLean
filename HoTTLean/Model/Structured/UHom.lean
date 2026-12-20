@@ -261,6 +261,7 @@ namespace UHomSeq
 
 variable (s : UHomSeq R)
 
+@[instance_reducible]
 instance : GetElem (UHomSeq R) Nat (StructuredUniverse R) (fun s i => i < s.length + 1) where
   getElem s i h := s.objs i h
 

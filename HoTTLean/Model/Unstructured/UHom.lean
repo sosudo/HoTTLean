@@ -203,6 +203,7 @@ namespace UHomSeq
 
 variable (s : UHomSeq Ctx)
 
+@[instance_reducible]
 instance : GetElem (UHomSeq Ctx) Nat (UnstructuredUniverse Ctx) (fun s i => i < s.length + 1) where
   getElem s i h := s.objs i h
 

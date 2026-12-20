@@ -185,7 +185,6 @@ theorem mem_ofTerm_pair {Γ l i j B t u} {llen : l < s.length + 1} {x} :
 @[simp]
 theorem mem_ofTerm_fst {Γ l i j A B p} {llen : l < s.length + 1} {x} :
     x ∈ I.ofTerm Γ l (.fst i j A B p) llen ↔
-    have ilen : l < s.length + 1 := by omega
     ∃ jlen : j < s.length + 1,
     ∃ (A' : Γ.fst ⟶ s[l].Ty), A' ∈ I.ofType Γ l A ∧
     ∃ B' : ((Γ.snoc llen A').1) ⟶ s[j].Ty,
@@ -199,7 +198,6 @@ theorem mem_ofTerm_fst {Γ l i j A B p} {llen : l < s.length + 1} {x} :
 @[simp]
 theorem mem_ofTerm_snd {Γ l i j A B p} {llen : l < s.length + 1} {x} :
     x ∈ I.ofTerm Γ l (.snd i j A B p) llen ↔
-    have llen : l < s.length + 1 := by omega
     ∃ ilen : i < s.length + 1,
     ∃ (A' : Γ.fst ⟶ s[i].Ty), A' ∈ I.ofType Γ i A ∧
     ∃ B' : ((Γ.snoc ilen A').1) ⟶ s[l].Ty,
@@ -323,55 +321,51 @@ variable {Γ : Ctx χ} {A B t u : Expr χ} {l : Nat}
 
 /-- Given `Γ` s.t. `WfCtx E Γ`, return `⟦Γ⟧`. -/
 def interpCtx (H : WfCtx E Γ) : s.CObj :=
-  (I.ofCtx Γ).get <| Part.dom_iff_mem.mpr (I.ofType_ofTerm_sound.1 H)
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpCtx (I := I.toUnstructured) H
 
 @[simp]
 theorem interpCtx_mem (H : WfCtx E Γ) : I.interpCtx H ∈ I.ofCtx Γ :=
-  Part.get_mem ..
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpCtx_mem (I := I.toUnstructured) H
 
 /-- Given `Γ, l, A` s.t. `E ∣ Γ ⊢[l] A`, return `⟦A⟧_⟦Γ⟧`. -/
 def interpTy (H : E ∣ Γ ⊢[l] A) :
     (I.interpCtx H.wf_ctx |>.1) ⟶ (s[l]'(H.lt_slen (s := s.toUnstructured) slen)).Ty :=
-  (I.ofType _ l A (H.lt_slen (s := s.toUnstructured) slen)).get <| by
-    have ⟨_, h1, _, h2⟩ := I.ofType_ofTerm_sound.2.1 H
-    cases Part.mem_unique (I.interpCtx_mem H.wf_ctx) h1
-    apply Part.dom_iff_mem.mpr h2
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpTy (I := I.toUnstructured) H
 
 @[simp]
 theorem interpTy_mem (H : E ∣ Γ ⊢[l] A) : I.interpTy H ∈ I.ofType _ l A :=
-  Part.get_mem ..
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpTy_mem (I := I.toUnstructured) H
 
 theorem interpTy_eq (H : E ∣ Γ ⊢[l] A ≡ B) :
-    I.interpTy H.wf_left = I.interpTy H.wf_right := by
-  have ⟨_, h1, _, _, ⟨_, eq⟩, _, rfl⟩ := I.ofType_ofTerm_sound.2.2.1 H
-  unfold interpTy
-  cases Part.mem_unique (I.interpCtx_mem H.wf_ctx) h1
-  exact eq
+    I.interpTy H.wf_left = I.interpTy H.wf_right :=
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpTy_eq (I := I.toUnstructured) H
 
 /-- Given `Γ, l, t, A` s.t. `E ∣ Γ ⊢[l] t : A`, return `⟦t⟧_⟦Γ⟧`. -/
 def interpTm (H : E ∣ Γ ⊢[l] t : A) :
     (I.interpCtx H.wf_ctx |>.1) ⟶ (s[l]'(H.lt_slen (s := s.toUnstructured) slen)).Tm :=
-  (I.ofTerm _ l t (H.lt_slen (s := s.toUnstructured) slen)).get <| by
-    have ⟨_, h1, _, _, _, _, ⟨h2, rfl⟩, _⟩ := I.ofType_ofTerm_sound.2.2.2.1 H
-    cases Part.mem_unique (I.interpCtx_mem H.wf_ctx) h1
-    exact h2
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpTm (I := I.toUnstructured) H
 
 @[simp]
 theorem interpTm_mem (H : E ∣ Γ ⊢[l] t : A) : I.interpTm H ∈ I.ofTerm _ l t :=
-  Part.get_mem ..
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpTm_mem (I := I.toUnstructured) H
 
 @[simp]
 theorem interpTm_tp (H : E ∣ Γ ⊢[l] t : A) :
-    I.interpTm H ≫ (s[l]'(H.lt_slen (s := s.toUnstructured) slen)).tp = I.interpTy H.wf_tp := by
-  have ⟨_, h1, _, _, ⟨_, rfl⟩, _, ⟨_, rfl⟩, h2⟩ := I.ofType_ofTerm_sound.2.2.2.1 H
-  cases Part.mem_unique (I.interpCtx_mem H.wf_ctx) h1
-  exact h2
+    I.interpTm H ≫ (s[l]'(H.lt_slen (s := s.toUnstructured) slen)).tp = I.interpTy H.wf_tp :=
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpTm_tp (I := I.toUnstructured) H
 
 theorem interpTm_eq (H : E ∣ Γ ⊢[l] t ≡ u : A) :
-    I.interpTm H.wf_left = I.interpTm H.wf_right := by
-  have ⟨_, h1, _, _, _, _, ⟨_, h2⟩, ⟨_, rfl⟩, _⟩ := I.ofType_ofTerm_sound.2.2.2.2 H
-  cases Part.mem_unique (I.interpCtx_mem H.wf_ctx) h1
-  exact h2
+    I.interpTm H.wf_left = I.interpTm H.wf_right :=
+  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  UnstructuredUniverse.Interpretation.interpTm_eq (I := I.toUnstructured) H
 
 end
 
