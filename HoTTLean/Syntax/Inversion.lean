@@ -109,10 +109,11 @@ theorem inv_all :
     refine ⟨?_, ?_, ?_, WfTm.conv (WfTm.fst' ihA.2.2 ?_ (WfTm.conv ihp.2.2.2 ?_)) ?_⟩
     all_goals grind [WfTm.fst', EqTp.cong_sigma', EqTp.symm_tp]
   case cong_snd' ihA ihB ihp =>
+    have hB' := tp_conv_binder ihA.1 ihA.2.1 ihA.2.2 ‹_› ihB.2.2
     refine ⟨?_, ?_, ?_,
-      WfTm.conv (WfTm.snd' ihA.2.2 ?_ (WfTm.conv ihp.2.2.2 ?_))
+      WfTm.conv (WfTm.snd' ihA.2.2 hB' (WfTm.conv ihp.2.2.2 ?_))
         (eqtp_inst ihA.1 ihA.2.1
-          (WfTm.conv (WfTm.fst' ihA.2.2 ?_ ?_) ?_)
+          (WfTm.conv (WfTm.fst' ihA.2.2 hB' (WfTm.conv ihp.2.2.2 ?_)) ?_)
           ?_ ?_ ?_)⟩
     all_goals grind [tp_inst, WfTm.fst', WfTm.snd', EqTp.cong_sigma', WfTm.conv,
       EqTm.symm_tm', EqTm.cong_fst', EqTp.symm_tp]
@@ -154,26 +155,26 @@ theorem inv_all :
   case app_lam' => grind [WfTm.app', WfTm.lam', tp_inst, tm_inst]
   case fst_pair' => grind [WfTm.fst', WfTm.pair']
   case snd_pair' A B _ _ _ _ _ _ =>
-    refine ⟨?_, ?_, WfTm.conv (WfTm.snd' ?_ ?_ ?_) ?_, ?_⟩
+    refine ⟨?_, ?_, WfTm.conv (WfTm.snd' A B ?_) ?_, ?_⟩
     all_goals grind [eqtp_inst, EqTp.refl_tp, EqTm.fst_pair', WfTm.fst', WfTm.pair']
   case code_el => grind [WfTm.code, WfTp.el, WfTm.le_univMax]
   case idRec_refl' ihA _ _ =>
     refine ⟨?_, ?_, ?r, ?_⟩
     case r => apply WfTm.idRec' ihA.2 <;> grind [WfTm.refl']
     all_goals grind
-  case lam_app' A B _ _ _ Awf Bwf fwf Γwf _ _ =>
+  case lam_app' A B _ l l' Awf Bwf fwf Γwf _ _ =>
     refine ⟨?_, ?_, ?_, WfTm.lam' ?_ ?app⟩
     -- TODO: automate this case more
     case app =>
       have : (B.subst (Expr.up Expr.wk)).subst (Expr.bvar 0).toSb = B := by autosubst
       conv in B => rw [← this]
-      apply WfTm.app' (A := A.subst Expr.wk)
-      . grind [tp_wk]
+      apply WfTm.app' (A := A.subst Expr.wk) (l := l) (l' := l')
+      . exact tp_wk Γwf Awf Awf
       . apply (subst_all.1 Bwf).1
         . rw [Expr.up_eq_snoc]
           apply WfSb.snoc _ Awf
-          . apply WfTm.bvar _ _
-            . grind [tp_wk]
+          . apply WfTm.bvar (l := l) _ _
+            . exact WfCtx.snoc (WfCtx.snoc Γwf Awf) (tp_wk Γwf Awf Awf)
             . rw [show ∀ (A : Expr χ), A.subst (Expr.comp Expr.wk Expr.wk) =
                 (A.subst Expr.wk).subst Expr.wk by intro; autosubst]
               apply Lookup.zero
@@ -281,7 +282,7 @@ end EqSb
 /-- Derived from `lam'`, `app_lam'`, `cong_app'`, and `cong_Id` (removed as a primitive
 constructor of `EqTm` in `#154`). -/
 theorem EqTm.cong_refl' {Γ A t t' l} :
-    E ∣ Γ ⊢[l] A → E ∣ Γ ⊢[l] t ≡ t' : A → E ∣ Γ ⊢[l] .refl l t ≡ .refl l t' : .Id l A t t :=
+    E ∣ Γ ⊢[l] A → E ∣ Γ ⊢[l] t ≡ t' : A → E ∣ Γ ⊢[l] .refl t ≡ .refl t' : .Id A t t :=
   fun hA htt' => SubstProof.cong_refl_aux hA.wf_ctx hA htt'.wf_left htt'.wf_right htt'
 
 /-- Derived from `lam'`, `app_lam'`, `cong_app'`, `idRec'`, `idRec_refl'`, `cong_idRec'`, and
@@ -289,7 +290,7 @@ theorem EqTm.cong_refl' {Γ A t t' l} :
 theorem EqTm.cong_pair' {Γ A B B' t t' u u' l l'} :
     E ∣ Γ ⊢[l] A → E ∣ (A, l) :: Γ ⊢[l'] B ≡ B' → E ∣ Γ ⊢[l] t ≡ t' : A →
     E ∣ Γ ⊢[l'] u ≡ u' : B.subst t.toSb →
-    E ∣ Γ ⊢[max l l'] .pair l l' B t u ≡ .pair l l' B' t' u' : .sigma l l' A B := by
+    E ∣ Γ ⊢[max l l'] .pair B t u ≡ .pair B' t' u' : .sigma A B := by
   intro hA hBB' htt' huu'
   have hΓ := hA.wf_ctx
   have hB := hBB'.wf_left
@@ -303,19 +304,19 @@ theorem EqTm.cong_pair' {Γ A B B' t t' u u' l l'} :
   have hBt_eq : E ∣ Γ ⊢[l'] B.subst t.toSb ≡ B.subst t'.toSb := hB.subst_eq (EqSb.toSb htt')
   have hB't' : E ∣ Γ ⊢[l'] B'.subst t'.toSb := hB'.subst (WfSb.toSb ht')
   have hBB't' : E ∣ Γ ⊢[l'] B.subst t'.toSb ≡ B'.subst t'.toSb := hBB'.subst (WfSb.toSb ht')
-  have hp' : E ∣ Γ ⊢[max l l'] .pair l l' B t' u' : .sigma l l' A B :=
+  have hp' : E ∣ Γ ⊢[max l l'] .pair B t' u' : .sigma A B :=
     .pair' hA hB ht' (hu'.conv hBt_eq)
-  have hSigEq : E ∣ Γ ⊢[max l l'] .sigma l l' A B ≡ .sigma l l' A B' :=
+  have hSigEq : E ∣ Γ ⊢[max l l'] .sigma A B ≡ .sigma A B' :=
     .cong_sigma' hA hA (.refl_tp hA) hBB'
-  have hfst : E ∣ Γ ⊢[l] .fst l l' A B' (.pair l l' B t' u') : A :=
+  have hfst : E ∣ Γ ⊢[l] .fst A B' (.pair B t' u') : A :=
     .fst' hA hB' (hp'.conv hSigEq)
-  have hfst_eq : E ∣ Γ ⊢[l] .fst l l' A B' (.pair l l' B t' u') ≡ t' : A :=
+  have hfst_eq : E ∣ Γ ⊢[l] .fst A B' (.pair B t' u') ≡ t' : A :=
     (EqTm.cong_fst' hA (.refl_tp hA) hBB'.symm_tp (.refl_tm (hp'.conv hSigEq))).trans_tm' hA
       (.fst_pair' hA hB ht' (hu'.conv hBt_eq))
-  have hB'fst : E ∣ Γ ⊢[l'] B'.subst (Expr.fst l l' A B' (.pair l l' B t' u')).toSb :=
+  have hB'fst : E ∣ Γ ⊢[l'] B'.subst (Expr.fst A B' (.pair B t' u')).toSb :=
     hB'.subst (WfSb.toSb hfst)
   have hB'fst_eq : E ∣ Γ ⊢[l']
-      B'.subst (Expr.fst l l' A B' (.pair l l' B t' u')).toSb ≡ B'.subst t'.toSb :=
+      B'.subst (Expr.fst A B' (.pair B t' u')).toSb ≡ B'.subst t'.toSb :=
     hB'.subst_eq (EqSb.toSb hfst_eq)
   exact SubstProof.cong_pair_aux hΓ hA hB hB' hBB' ht ht' htt' hu hu' huu'
     hBt hBt' hBt_eq hB't' hBB't' hB'fst hB'fst_eq

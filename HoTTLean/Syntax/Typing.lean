@@ -83,18 +83,18 @@ inductive WfTp : Ctx χ → Nat → Expr χ → Prop
   | pi' {Γ A B l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
-    Γ ⊢[max l l'] .pi l l' A B
+    Γ ⊢[max l l'] .pi A B
 
   | sigma' {Γ A B l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
-    Γ ⊢[max l l'] .sigma l l' A B
+    Γ ⊢[max l l'] .sigma A B
 
   | Id' {Γ A t u l} :
     Γ ⊢[l] A →
     Γ ⊢[l] t : A →
     Γ ⊢[l] u : A →
-    Γ ⊢[l] .Id l A t u
+    Γ ⊢[l] .Id A t u
 
   | univ {Γ l} :
     WfCtx Γ →
@@ -113,20 +113,20 @@ inductive EqTp : Ctx χ → Nat → Expr χ → Expr χ → Prop
     Γ ⊢[l] A' →
     Γ ⊢[l] A ≡ A' →
     (A,l) :: Γ ⊢[l'] B ≡ B' →
-    Γ ⊢[max l l'] .pi l l' A B ≡ .pi l l' A' B'
+    Γ ⊢[max l l'] .pi A B ≡ .pi A' B'
 
   | cong_sigma' {Γ A A' B B' l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] A' →
     Γ ⊢[l] A ≡ A' →
     (A,l) :: Γ ⊢[l'] B ≡ B' →
-    Γ ⊢[max l l'] .sigma l l' A B ≡ .sigma l l' A' B'
+    Γ ⊢[max l l'] .sigma A B ≡ .sigma A' B'
 
   | cong_Id {Γ A A' t t' u u' l} :
     Γ ⊢[l] A ≡ A' →
     Γ ⊢[l] t ≡ t' : A →
     Γ ⊢[l] u ≡ u' : A →
-    Γ ⊢[l] .Id l A t u ≡ .Id l A' t' u'
+    Γ ⊢[l] .Id A t u ≡ .Id A' t' u'
 
   | cong_el {Γ A A' l} :
     Γ ⊢[l+1] A ≡ A' : .univ l →
@@ -171,47 +171,47 @@ inductive WfTm : Ctx χ → Nat → Expr χ → Expr χ → Prop
   | lam' {Γ A B t l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] t : B →
-    Γ ⊢[max l l'] .lam l l' A t : .pi l l' A B
+    Γ ⊢[max l l'] .lam A t : .pi A B
 
   | app' {Γ A B f a l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
-    Γ ⊢[max l l'] f : .pi l l' A B →
+    Γ ⊢[max l l'] f : .pi A B →
     Γ ⊢[l] a : A →
-    Γ ⊢[l'] .app l l' B f a : B.subst a.toSb
+    Γ ⊢[l'] .app B f a : B.subst a.toSb
 
   | pair' {Γ A B t u l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
     Γ ⊢[l] t : A →
     Γ ⊢[l'] u : B.subst t.toSb →
-    Γ ⊢[max l l'] .pair l l' B t u : .sigma l l' A B
+    Γ ⊢[max l l'] .pair B t u : .sigma A B
 
   | fst' {Γ A B p l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
-    Γ ⊢[max l l'] p : .sigma l l' A B →
-    Γ ⊢[l] .fst l l' A B p : A
+    Γ ⊢[max l l'] p : .sigma A B →
+    Γ ⊢[l] .fst A B p : A
 
   | snd' {Γ A B p l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
-    Γ ⊢[max l l'] p : .sigma l l' A B →
-    Γ ⊢[l'] .snd l l' A B p : B.subst (Expr.fst l l' A B p).toSb
+    Γ ⊢[max l l'] p : .sigma A B →
+    Γ ⊢[l'] .snd A B p : B.subst (Expr.fst A B p).toSb
 
   | refl' {Γ A t l} :
     Γ ⊢[l] A →
     Γ ⊢[l] t : A →
-    Γ ⊢[l] .refl l t : .Id l A t t
+    Γ ⊢[l] .refl t : .Id A t t
 
   | idRec' {Γ A M t r u h l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] t : A →
-    (.Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0), l) :: (A, l) :: Γ ⊢[l'] M →
-    Γ ⊢[l'] r : M.subst (.snoc t.toSb <| .refl l t) →
+    (.Id (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0), l) :: (A, l) :: Γ ⊢[l'] M →
+    Γ ⊢[l'] r : M.subst (.snoc t.toSb <| .refl t) →
     Γ ⊢[l] u : A →
-    Γ ⊢[l] h : .Id l A t u →
-    Γ ⊢[l'] .idRec l l' t M r u h : M.subst (.snoc u.toSb h)
+    Γ ⊢[l] h : .Id A t u →
+    Γ ⊢[l'] .idRec t M r u h : M.subst (.snoc u.toSb h)
 
   | code {Γ A l} :
     l < univMax →
@@ -235,38 +235,38 @@ inductive EqTm : Ctx χ → Nat → Expr χ → Expr χ → Expr χ → Prop
     Γ ⊢[l] A' →
     Γ ⊢[l] A ≡ A' →
     (A,l) :: Γ ⊢[l'] t ≡ t' : B →
-    Γ ⊢[max l l'] .lam l l' A t ≡ .lam l l' A' t' : .pi l l' A B
+    Γ ⊢[max l l'] .lam A t ≡ .lam A' t' : .pi A B
 
   | cong_app' {Γ A B B' f f' a a' l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B ≡ B' →
-    Γ ⊢[max l l'] f ≡ f' : .pi l l' A B →
+    Γ ⊢[max l l'] f ≡ f' : .pi A B →
     Γ ⊢[l] a ≡ a' : A →
-    Γ ⊢[l'] .app l l' B f a ≡ .app l l' B' f' a' : B.subst a.toSb
+    Γ ⊢[l'] .app B f a ≡ .app B' f' a' : B.subst a.toSb
 
   | cong_fst' {Γ A A' B B' p p' l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] A ≡ A' →
     (A,l) :: Γ ⊢[l'] B ≡ B' →
-    Γ ⊢[max l l'] p ≡ p' : .sigma l l' A B →
-    Γ ⊢[l] .fst l l' A B p ≡ .fst l l' A' B' p' : A
+    Γ ⊢[max l l'] p ≡ p' : .sigma A B →
+    Γ ⊢[l] .fst A B p ≡ .fst A' B' p' : A
 
   | cong_snd' {Γ A A' B B' p p' l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] A ≡ A' →
     (A,l) :: Γ ⊢[l'] B ≡ B' →
-    Γ ⊢[max l l'] p ≡ p' : .sigma l l' A B →
-    Γ ⊢[l'] .snd l l' A B p ≡ .snd l l' A' B' p' : B.subst (Expr.fst l l' A B p).toSb
+    Γ ⊢[max l l'] p ≡ p' : .sigma A B →
+    Γ ⊢[l'] .snd A B p ≡ .snd A' B' p' : B.subst (Expr.fst A B p).toSb
 
   | cong_idRec' {Γ A M M' t t' r r' u u' h h' l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] t : A →
     Γ ⊢[l] t ≡ t' : A →
-    (.Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0), l) :: (A, l) :: Γ ⊢[l'] M ≡ M' →
-    Γ ⊢[l'] r ≡ r' : M.subst (.snoc t.toSb <| .refl l t) →
+    (.Id (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0), l) :: (A, l) :: Γ ⊢[l'] M ≡ M' →
+    Γ ⊢[l'] r ≡ r' : M.subst (.snoc t.toSb <| .refl t) →
     Γ ⊢[l] u ≡ u' : A →
-    Γ ⊢[l] h ≡ h' : .Id l A t u →
-    Γ ⊢[l'] .idRec l l' t M r u h ≡ .idRec l l' t' M' r' u' h' : M.subst (.snoc u.toSb h)
+    Γ ⊢[l] h ≡ h' : .Id A t u →
+    Γ ⊢[l'] .idRec t M r u h ≡ .idRec t' M' r' u' h' : M.subst (.snoc u.toSb h)
 
   | cong_code {Γ A A' l} :
     l < univMax →
@@ -279,43 +279,43 @@ inductive EqTm : Ctx χ → Nat → Expr χ → Expr χ → Expr χ → Prop
     (A,l) :: Γ ⊢[l'] B →
     (A,l) :: Γ ⊢[l'] t : B →
     Γ ⊢[l] u : A →
-    Γ ⊢[l'] .app l l' B (.lam l l' A t) u ≡ t.subst u.toSb : B.subst u.toSb
+    Γ ⊢[l'] .app B (.lam A t) u ≡ t.subst u.toSb : B.subst u.toSb
 
   | fst_pair' {Γ} {A B t u} {l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
     Γ ⊢[l] t : A →
     Γ ⊢[l'] u : B.subst t.toSb →
-    Γ ⊢[l] .fst l l' A B (.pair l l' B t u) ≡ t : A
+    Γ ⊢[l] .fst A B (.pair B t u) ≡ t : A
 
   | snd_pair' {Γ} {A B t u} {l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
     Γ ⊢[l] t : A →
     Γ ⊢[l'] u : B.subst t.toSb →
-    Γ ⊢[l'] .snd l l' A B (.pair l l' B t u) ≡ u : B.subst t.toSb
+    Γ ⊢[l'] .snd A B (.pair B t u) ≡ u : B.subst t.toSb
 
   | idRec_refl' {Γ A M t r l l'} :
     Γ ⊢[l] A →
     Γ ⊢[l] t : A →
-    (.Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0), l) :: (A, l) :: Γ ⊢[l'] M →
-    Γ ⊢[l'] r : M.subst (.snoc t.toSb <| .refl l t) →
-    Γ ⊢[l'] .idRec l l' t M r t (.refl l t) ≡ r : M.subst (.snoc t.toSb <| .refl l t)
+    (.Id (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0), l) :: (A, l) :: Γ ⊢[l'] M →
+    Γ ⊢[l'] r : M.subst (.snoc t.toSb <| .refl t) →
+    Γ ⊢[l'] .idRec t M r t (.refl t) ≡ r : M.subst (.snoc t.toSb <| .refl t)
 
   -- Expansions
   | lam_app' {Γ A B f l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
-    Γ ⊢[max l l'] f : .pi l l' A B →
+    Γ ⊢[max l l'] f : .pi A B →
     Γ ⊢[max l l'] f ≡
-      .lam l l' A (.app l l' (B.subst (Expr.up Expr.wk)) (f.subst Expr.wk) (.bvar 0)) :
-      .pi l l' A B
+      .lam A (.app (B.subst (Expr.up Expr.wk)) (f.subst Expr.wk) (.bvar 0)) :
+      .pi A B
 
   | pair_fst_snd' {Γ A B p l l'} :
     Γ ⊢[l] A →
     (A,l) :: Γ ⊢[l'] B →
-    Γ ⊢[max l l'] p : .sigma l l' A B →
-    Γ ⊢[max l l'] p ≡ .pair l l' B (.fst l l' A B p) (.snd l l' A B p) : .sigma l l' A B
+    Γ ⊢[max l l'] p : .sigma A B →
+    Γ ⊢[max l l'] p ≡ .pair B (.fst A B p) (.snd A B p) : .sigma A B
 
   | code_el {Γ a l} :
     Γ ⊢[l+1] a : .univ l →
@@ -351,10 +351,12 @@ end
   `HoTTLean/Syntax/Substitution.lean`): `cong_refl'` via `lam'`, `app_lam'`, `cong_app'`, and
   `cong_Id`; `cong_pair'` via `lam'`, `app_lam'`, `cong_app'`, `idRec'`, `idRec_refl'`,
   `cong_idRec'`, and `pair_fst_snd'` — all with zero universe-level bump.
-- `EqTm.cong_lam'` is retained as a constructor: body congruence (`cong_lam_body`) is independent
-  (a `Bool`-tagged `Π` model using `isBvar0` separates `λx. x` from `λx. code (el x)`), while
-  domain congruence follows from `cong_lam_body`, `lam_app'`, `app_lam'`, and `conv_binder` (kept
-  primitive to avoid splitting `SubstProof.subst_all`).
+- `EqTm.cong_lam'` is retained as a primitive constructor (to avoid splitting
+  `SubstProof.subst_all`): body congruence (`cong_lam_body`) is independent (a `Bool`-tagged `Π`
+  model using `isBvar0` separates `λx. x` from `λx. code (el x)`, propagating the tag across
+  η-applications `.app (B.subst (Expr.up Expr.wk)) (f.subst Expr.wk) (.bvar 0)` so `lam_app'`
+  holds), while domain congruence follows from `cong_lam_body`, `lam_app'`, `app_lam'`, and
+  `conv_binder`.
 - Partially redundant constructors kept as primitives: `cong_app'` (varying `B`), `cong_fst'` and
   `cong_snd'` (term arg `p`), and `cong_idRec'` (term args `r`, `u`, `h`).
 - Primed presuppositions, `WfCtx.snoc`'s `WfCtx Γ`, and `WfTm.ax`'s `WfCtx Γ` remain as

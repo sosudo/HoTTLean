@@ -102,6 +102,95 @@ partial def checkAxiomsLe (E E' : Q(Axioms Lean.Name)) : Lean.MetaM Q($E ≤ $E'
       {Lean.indentD "≤"}\
         {Lean.indentExpr E' |>.nest 2}"
 
+/-- Synthesize the universe level of an expression given the context levels,
+handling `CheckedDef.val` and `CheckedAx.val` in O(1) without unfolding their bodies. -/
+partial def evalSynthLvlFast (lvls : Q(List Nat)) (e' : Q(Expr Lean.Name)) :
+    Lean.MetaM ((l : Q(Nat)) × Q(synthLvl.go $lvls $e' = $l)) := do
+  match e' with
+  | ~q(@CheckedDef.val _ $E' $defn) =>
+    let l : Q(Nat) ← Lean.Meta.whnf q(($defn).l)
+    have : $l =Q ($defn).l := .unsafeIntro
+    return ⟨l, q(by
+      rw [synthLvl_go_of_isClosed _ ($defn).wf_val.isClosed]
+      exact ($defn).wf_val.lvl_eq_synthLvl.symm)⟩
+  | ~q(CheckedAx.val $ax) =>
+    let l : Q(Nat) ← Lean.Meta.whnf q(($ax).l)
+    have : $l =Q ($ax).l := .unsafeIntro
+    return ⟨l, q(by
+      rw [synthLvl_go_of_isClosed _ ($ax).wf_val.isClosed]
+      exact ($ax).wf_val.lvl_eq_synthLvl.symm)⟩
+  | ~q(.ax _ $A) =>
+    let ⟨l, hl⟩ ← evalSynthLvlFast lvls A
+    return ⟨l, q(by rw [synthLvl.go]; exact $hl)⟩
+  | ~q(.bvar $i) =>
+    let l : Q(Nat) ← Lean.Meta.whnf q(($lvls)[$i]?.getD default)
+    have : $l =Q ($lvls)[$i]?.getD default := .unsafeIntro
+    return ⟨l, q(rfl)⟩
+  | ~q(.pi $A $B) | ~q(.sigma $A $B) =>
+    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
+    let ⟨k', hk'⟩ ← evalSynthLvlFast q($k :: $lvls) B
+    let l : Q(Nat) ← Lean.Meta.whnf q(max $k $k')
+    have : $l =Q max $k $k' := .unsafeIntro
+    return ⟨l, q(by
+      rw [synthLvl.go]
+      exact congrArg₂ max $hk ((congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hk'))⟩
+  | ~q(.Id $A _ _) =>
+    let ⟨l, hl⟩ ← evalSynthLvlFast lvls A
+    return ⟨l, q(by rw [synthLvl.go]; exact $hl)⟩
+  | ~q(.lam $A $b) =>
+    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
+    let ⟨k', hk'⟩ ← evalSynthLvlFast q($k :: $lvls) b
+    let l : Q(Nat) ← Lean.Meta.whnf q(max $k $k')
+    have : $l =Q max $k $k' := .unsafeIntro
+    return ⟨l, q(by
+      rw [synthLvl.go]
+      exact congrArg₂ max $hk ((congrArg (fun x => synthLvl.go (x :: $lvls) $b) $hk).trans $hk'))⟩
+  | ~q(.app $B _ $a) =>
+    let ⟨k, hk⟩ ← evalSynthLvlFast lvls a
+    let ⟨l, hl⟩ ← evalSynthLvlFast q($k :: $lvls) B
+    return ⟨l, q(by
+      rw [synthLvl.go]
+      exact (congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hl)⟩
+  | ~q(.pair _ $t $u) =>
+    let ⟨k, hk⟩ ← evalSynthLvlFast lvls t
+    let ⟨k', hk'⟩ ← evalSynthLvlFast lvls u
+    let l : Q(Nat) ← Lean.Meta.whnf q(max $k $k')
+    have : $l =Q max $k $k' := .unsafeIntro
+    return ⟨l, q(by rw [synthLvl.go]; exact congrArg₂ max $hk $hk')⟩
+  | ~q(.fst $A _ _) =>
+    let ⟨l, hl⟩ ← evalSynthLvlFast lvls A
+    return ⟨l, q(by rw [synthLvl.go]; exact $hl)⟩
+  | ~q(.snd $A $B _) =>
+    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
+    let ⟨l, hl⟩ ← evalSynthLvlFast q($k :: $lvls) B
+    return ⟨l, q(by
+      rw [synthLvl.go]
+      exact (congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hl)⟩
+  | ~q(.refl $t) =>
+    let ⟨l, hl⟩ ← evalSynthLvlFast lvls t
+    return ⟨l, q(by rw [synthLvl.go]; exact $hl)⟩
+  | ~q(.idRec _ _ $r _ _) =>
+    let ⟨l, hl⟩ ← evalSynthLvlFast lvls r
+    return ⟨l, q(by rw [synthLvl.go]; exact $hl)⟩
+  | ~q(.univ $n) =>
+    let l : Q(Nat) ← Lean.Meta.whnf q($n + 1)
+    have : $l =Q $n + 1 := .unsafeIntro
+    return ⟨l, q(rfl)⟩
+  | ~q(.el $a) =>
+    let ⟨k, hk⟩ ← evalSynthLvlFast lvls a
+    let l : Q(Nat) ← Lean.Meta.whnf q($k - 1)
+    have : $l =Q $k - 1 := .unsafeIntro
+    return ⟨l, q(by rw [synthLvl.go]; exact congrArg (· - 1) $hk)⟩
+  | ~q(.code $A) =>
+    let ⟨k, hk⟩ ← evalSynthLvlFast lvls A
+    let l : Q(Nat) ← Lean.Meta.whnf q($k + 1)
+    have : $l =Q $k + 1 := .unsafeIntro
+    return ⟨l, q(by rw [synthLvl.go]; exact congrArg (· + 1) $hk)⟩
+  | e =>
+    let l : Q(Nat) ← Lean.Meta.whnf q(synthLvl.go $lvls $e)
+    have : $l =Q synthLvl.go $lvls $e := .unsafeIntro
+    return ⟨l, q(rfl)⟩
+
 mutual
 variable (E : Q(Axioms Lean.Name)) (Ewf : Q(($E).Wf))
 
@@ -115,7 +204,9 @@ partial def checkTp (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (T : Q(Expr Lean.Nam
   eventually (fun pf =>
     modify fun st => { st with checkTp := st.checkTp.insert key pf }) do
   match T with
-  | ~q(.pi $k $k' $A $B) => do
+  | ~q(.pi $A $B) => do
+    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
+    let ⟨k', _⟩ ← evalSynthLvlFast q($k :: ($vΓ).toLvls) q($B)
     let leq ← equateNat q($l) q(max $k $k')
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vAeq⟩ ← evalTpId q($vΓ) q($A)
@@ -125,7 +216,9 @@ partial def checkTp (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (T : Q(Expr Lean.Nam
       subst_vars
       apply WfTp.pi <| $Bwf <| vΓ.snoc <| $vAeq vΓ <| $Awf vΓ
     )
-  | ~q(.sigma $k $k' $A $B) => do
+  | ~q(.sigma $A $B) => do
+    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
+    let ⟨k', _⟩ ← evalSynthLvlFast q($k :: ($vΓ).toLvls) q($B)
     let leq ← equateNat q($l) q(max $k $k')
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vAeq⟩ ← evalTpId q($vΓ) q($A)
@@ -135,18 +228,14 @@ partial def checkTp (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (T : Q(Expr Lean.Nam
       subst_vars
       apply WfTp.sigma <| $Bwf <| vΓ.snoc <| $vAeq vΓ <| $Awf vΓ
     )
-  | ~q(.Id $k $A $a $b) => do
-    let leq ← equateNat q($l) q($k)
-    let Awf ← checkTp q($vΓ) q($k) q($A)
+  | ~q(.Id $A $a $b) => do
+    let Awf ← checkTp q($vΓ) q($l) q($A)
     let ⟨vA, vAeq⟩ ← evalTpId q($vΓ) q($A)
-    let awf ← checkTm q($vΓ) q($k) q($vA) q($a)
-    let bwf ← checkTm q($vΓ) q($k) q($vA) q($b)
-    return q(by as_aux_lemma =>
-      introv vΓ
-      subst_vars
+    let awf ← checkTm q($vΓ) q($l) q($vA) q($a)
+    let bwf ← checkTm q($vΓ) q($l) q($vA) q($b)
+    return q(fun vΓ =>
       have := $vAeq vΓ ($Awf vΓ)
-      apply WfTp.Id ($awf vΓ this) ($bwf vΓ this)
-    )
+      WfTp.Id ($awf vΓ this) ($bwf vΓ this))
   | ~q(.univ $n) => do
     let ln ← equateNat q($l) q($n + 1)
     let nmax ← ltNat q($n) q(univMax)
@@ -255,7 +344,9 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       subst_vars
       exact ⟨_, vA, WfTm.bvar vΓ.wf_ctx lk⟩
     )⟩
-  | ~q(.lam $k $k' $A $b) => do
+  | ~q(.lam $A $b) => do
+    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
+    let ⟨k', _⟩ ← evalSynthLvlFast q($k :: ($vΓ).toLvls) q($b)
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vAeq⟩ ← evalTpId q($vΓ) q($A)
     let ⟨vB, bB⟩ ← synthTm q(($vA, $k) :: $vΓ) q($k') q($b)
@@ -266,124 +357,127 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       have A := $Awf vΓ
       have vA := $vAeq vΓ A
       have ⟨B, vB, b⟩ := $bB (vΓ.snoc vA)
-      refine ⟨.pi $k $k' $A B, ?_, WfTm.lam b⟩
+      refine ⟨.pi $A B, ?_, WfTm.lam b⟩
       apply ValEqTp.pi vA
       convert ClosEqTp.clos_val_tp vΓ.toEnv_wf _ vB using 1
       . autosubst
       . autosubst; apply EqTp.refl_tp A
     )⟩
-  | ~q(.app $k $k' $B $f $a) => do
-    let lk' ← equateNat q($l) q($k')
+  | ~q(.app $B $f $a) => do
+    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($a)
     let ⟨vA, vApost⟩ ← synthTm q($vΓ) q($k) q($a)
-    let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($k') q($B)
-    let fwf ← checkTm q($vΓ) q(max $k $k') q(.pi $k $k' $vA (.of_expr ($vΓ).toEnv $B)) q($f)
+    let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($l) q($B)
+    let fwf ← checkTm q($vΓ) q(max $k $l)
+      q(.pi $k $l $vA (.of_expr ($vΓ).toEnv ($vΓ).toLvls $B)) q($f)
     let ⟨va, vaeq⟩ ← evalTmId q($vΓ) q($a)
-    let ⟨vBa, vBaeq⟩ ← evalTp q($va :: ($vΓ).toEnv) q($B)
+    let ⟨vBa, vBaeq⟩ ← evalTp q($va :: ($vΓ).toEnv) q($k :: ($vΓ).toLvls) q($B)
     return ⟨vBa, q(by as_aux_lemma =>
       introv vΓ
       have ⟨_, vA, a⟩ := $vApost vΓ
       have B := $Bwf <| vΓ.snoc vA
       have f := $fwf vΓ <| ValEqTp.pi vA <|
-        ClosEqTp.clos_tp vΓ.toEnv_wf (by convert EqTp.refl_tp a.wf_tp using 1; autosubst) B
+        ClosEqTp.clos_tp vΓ.toEnv_wf vΓ.toLvls_eq
+          (by convert EqTp.refl_tp a.wf_tp using 1; autosubst) B
       have va := $vaeq vΓ a
       have := vΓ.toEnv_wf.snoc va.wf_tm.wf_tp (by convert va using 1; autosubst)
-      subst_vars
-      refine ⟨_, $vBaeq this B, ?_⟩
-      convert WfTm.app f a using 1 <;> simp +zetaDelta only [autosubst]
+      refine ⟨_, $vBaeq this (by simp [vΓ.toLvls_eq]) B, ?_⟩
+      convert WfTm.app B (autosubst% f) a using 1 <;> simp +zetaDelta only [autosubst]
     )⟩
-  | ~q(.pair $k $k' $B $f $s) => do
+  | ~q(.pair $B $f $s) => do
+    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($f)
+    let ⟨k', _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($s)
     let lmax ← equateNat q($l) q(max $k $k')
     let ⟨vA, fA⟩ ← synthTm q($vΓ) q($k) q($f)
     let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($k') q($B)
     let ⟨vf, vfpost⟩ ← evalTmId q($vΓ) q($f)
-    let ⟨vBf, vBfpost⟩ ← evalTp q($vf :: ($vΓ).toEnv) q($B)
+    let ⟨vBf, vBfpost⟩ ← evalTp q($vf :: ($vΓ).toEnv) q($k :: ($vΓ).toLvls) q($B)
     let swf ← checkTm q($vΓ) q($k') q($vBf) q($s)
-    return ⟨q(.sigma $k $k' $vA (.of_expr ($vΓ).toEnv $B)), q(by as_aux_lemma =>
+    return ⟨q(.sigma $k $k' $vA (.of_expr ($vΓ).toEnv ($vΓ).toLvls $B)), q(by as_aux_lemma =>
       introv vΓ
       subst_vars
       have ⟨_, vA, f⟩ := $fA vΓ
       have B := $Bwf <| vΓ.snoc vA
       have vf := $vfpost vΓ f
-      have vBf := $vBfpost (vΓ.toEnv_wf.snoc f.wf_tp (by convert vf using 1; autosubst)) B
+      have vBf := $vBfpost (vΓ.toEnv_wf.snoc f.wf_tp (by convert vf using 1; autosubst))
+        (by simp [vΓ.toLvls_eq]) B
       have s := $swf vΓ vBf
       have := ValEqTp.sigma vA <|
-        ClosEqTp.clos_tp vΓ.toEnv_wf (by convert EqTp.refl_tp vA.wf_tp using 1; autosubst) B
+        ClosEqTp.clos_tp vΓ.toEnv_wf vΓ.toLvls_eq
+          (by convert EqTp.refl_tp vA.wf_tp using 1; autosubst) B
       refine ⟨_, this, ?_⟩
       simp +zetaDelta only [autosubst]
       apply WfTm.pair B f s
     )⟩
-  | ~q(.fst $k $k' $A $B $p) => do
-    let leq ← equateNat q($l) q($k)
-    let Awf ← checkTp q($vΓ) q($k) q($A)
+  | ~q(.fst $A $B $p) => do
+    let ⟨k', _⟩ ← evalSynthLvlFast q($l :: ($vΓ).toLvls) q($B)
+    let Awf ← checkTp q($vΓ) q($l) q($A)
     let ⟨vA, vApost⟩ ← evalTpId q($vΓ) q($A)
-    let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($k') q($B)
-    let pwf ← checkTm
-      q($vΓ) q(max $k $k') q(.sigma $k $k' $vA (.of_expr ($vΓ).toEnv $B)) q($p)
+    let Bwf ← checkTp q(($vA, $l) :: $vΓ) q($k') q($B)
+    let pwf ← checkTm q($vΓ) q(max $l $k')
+      q(.sigma $l $k' $vA (.of_expr ($vΓ).toEnv ($vΓ).toLvls $B)) q($p)
     return ⟨vA, q(by as_aux_lemma =>
       introv vΓ
-      subst_vars
       have A := $Awf vΓ
       have vA := $vApost vΓ A
       have B := $Bwf <| vΓ.snoc vA
       have p := $pwf vΓ <| ValEqTp.sigma vA <|
-        ClosEqTp.clos_tp vΓ.toEnv_wf (by convert EqTp.refl_tp vA.wf_tp using 1; autosubst) B
+        ClosEqTp.clos_tp vΓ.toEnv_wf vΓ.toLvls_eq
+          (by convert EqTp.refl_tp vA.wf_tp using 1; autosubst) B
       refine ⟨_, vA, ?_⟩
       simp +zetaDelta only [autosubst] at p ⊢
-      apply WfTm.fst p
+      apply WfTm.fst B p
     )⟩
-  | ~q(.snd $k $k' $A $B $p) => do
-    let leq ← equateNat q($l) q($k')
+  | ~q(.snd $A $B $p) => do
+    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($A)
     let Awf ← checkTp q($vΓ) q($k) q($A)
     let ⟨vA, vApost⟩ ← evalTpId q($vΓ) q($A)
-    let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($k') q($B)
-    let pwf ←
-      checkTm q($vΓ) q(max $k $k') q(.sigma $k $k' $vA (.of_expr ($vΓ).toEnv $B)) q($p)
+    let Bwf ← checkTp q(($vA, $k) :: $vΓ) q($l) q($B)
+    let pwf ← checkTm q($vΓ) q(max $k $l)
+      q(.sigma $k $l $vA (.of_expr ($vΓ).toEnv ($vΓ).toLvls $B)) q($p)
     let ⟨vp, vppost⟩ ← evalTmId q($vΓ) q($p)
     let ⟨vf, vfpost⟩ ← evalFst q($vp)
-    let ⟨vBf, vBfpost⟩ ← evalTp q($vf :: ($vΓ).toEnv) q($B)
+    let ⟨vBf, vBfpost⟩ ← evalTp q($vf :: ($vΓ).toEnv) q($k :: ($vΓ).toLvls) q($B)
     return ⟨vBf, q(by as_aux_lemma =>
       introv vΓ
-      subst_vars
       have A := $Awf vΓ
       have vA := $vApost vΓ A
       have B := $Bwf <| vΓ.snoc vA
       have p := $pwf vΓ <| ValEqTp.sigma vA <|
-        ClosEqTp.clos_tp vΓ.toEnv_wf (by convert EqTp.refl_tp vA.wf_tp using 1; autosubst) B
+        ClosEqTp.clos_tp vΓ.toEnv_wf vΓ.toLvls_eq
+          (by convert EqTp.refl_tp vA.wf_tp using 1; autosubst) B
       have vp := $vppost vΓ p
-      have vf := $vfpost vp
-      have vBf :=
-        $vBfpost (vΓ.toEnv_wf.snoc vf.wf_tm.wf_tp (by convert vf using 1; autosubst)) B
+      have vf := $vfpost (by convert B using 1; autosubst) vp
+      have vBf := $vBfpost (vΓ.toEnv_wf.snoc vf.wf_tm.wf_tp (by convert vf using 1; autosubst))
+        (by simp [vΓ.toLvls_eq]) B
       refine ⟨_, vBf, ?_⟩
       simp +zetaDelta only [autosubst] at p ⊢
-      apply WfTm.snd p
+      apply WfTm.snd B p
     )⟩
-  | ~q(.refl $k $a) => do
-    let leq ← equateNat q($l) q($k)
+  | ~q(.refl $a) => do
     let ⟨vA, vApost⟩ ← synthTm q($vΓ) q($l) q($a)
     let ⟨va, vapost⟩ ← evalTmId q($vΓ) q($a)
-    return ⟨q(.Id $k $vA $va $va), q(by as_aux_lemma =>
+    return ⟨q(.Id $l $vA $va $va), q(by as_aux_lemma =>
       introv vΓ
-      subst_vars
       have ⟨_, vA, a⟩ := $vApost vΓ
       have va := $vapost vΓ a
       refine ⟨_, ValEqTp.Id vA va va, WfTm.refl a⟩
     )⟩
-  | ~q(.idRec $k $k' $a $M $r $b $h) => do
-    let leq ← equateNat q($l) q($k')
+  | ~q(.idRec $a $M $r $b $h) => do
+    let ⟨k, _⟩ ← evalSynthLvlFast q(($vΓ).toLvls) q($a)
     let ⟨vA, vApost⟩ ← synthTm q($vΓ) q($k) q($a)
     let ⟨va, vapost⟩ ← evalTmId q($vΓ) q($a)
     let Mwf ← checkTp
-      q((.Id $k $vA $va (.neut (.bvar ($vΓ).length) $vA), $k) :: ($vA, $k) :: $vΓ) q($k') q($M)
-    let ⟨vMa, vMapost⟩ ← evalTp q((.refl $k $va) :: $va :: ($vΓ).toEnv) q($M)
-    let rwf ← checkTm q($vΓ) q($k') q($vMa) q($r)
+      q((.Id $k $vA $va (.neut (.bvar ($vΓ).length) $vA), $k) :: ($vA, $k) :: $vΓ) q($l) q($M)
+    let ⟨vMa, vMapost⟩ ← evalTp q((.refl $k $va) :: $va :: ($vΓ).toEnv)
+      q($k :: $k :: ($vΓ).toLvls) q($M)
+    let rwf ← checkTm q($vΓ) q($l) q($vMa) q($r)
     let bwf ← checkTm q($vΓ) q($k) q($vA) q($b)
     let ⟨vb, vbpost⟩ ← evalTmId q($vΓ) q($b)
     let hwf ← checkTm q($vΓ) q($k) q(.Id $k $vA $va $vb) q($h)
     let ⟨vh, vhpost⟩ ← evalTmId q($vΓ) q($h)
-    let ⟨vMb, vMbpost⟩ ← evalTp q($vh :: $vb :: ($vΓ).toEnv) q($M)
+    let ⟨vMb, vMbpost⟩ ← evalTp q($vh :: $vb :: ($vΓ).toEnv) q($k :: $k :: ($vΓ).toLvls) q($M)
     return ⟨q($vMb), q(by as_aux_lemma =>
       introv vΓ
-      subst_vars
       have ⟨_, vA, a⟩ := $vApost vΓ
       have va := $vapost vΓ a
       have := ValEqTp.Id_bvar vA va
@@ -392,7 +486,7 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       have := vΓ.toEnv_wf
         |>.snoc a.wf_tp (autosubst% va)
         |>.snoc (WfTp.Id_bvar a) (autosubst% ValEqTm.refl va)
-      have vMa := $vMapost this M
+      have vMa := $vMapost this (by simp [vΓ.toLvls_eq]) M
       have r := $rwf vΓ vMa
       have b := $bwf vΓ vA
       have vb := $vbpost vΓ b
@@ -401,7 +495,7 @@ partial def synthTm (vΓ : Q(TpEnv Lean.Name)) (l : Q(Nat)) (t : Q(Expr Lean.Nam
       have := vΓ.toEnv_wf
         |>.snoc a.wf_tp (autosubst% vb)
         |>.snoc (WfTp.Id_bvar a) (autosubst% vh)
-      have vMb := $vMbpost this M
+      have vMb := $vMbpost this (by simp [vΓ.toLvls_eq]) M
       refine ⟨_, vMb, .idRec M r h⟩
     )⟩
   | ~q(.code $A) => do

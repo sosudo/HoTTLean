@@ -12,26 +12,26 @@ inductive Expr where
   /-- De Bruijn index. -/
   | bvar (i : Nat)
   /-- Dependent product. -/
-  | pi (l l' : Nat) (A B : Expr)
+  | pi (A B : Expr)
   /-- Lambda with the specified argument type. -/
-  | lam (l l' : Nat) (A b : Expr)
+  | lam (A b : Expr)
   /-- Application at the specified output type family `B`. -/
-  | app (l l' : Nat) (B fn arg : Expr)
+  | app (B fn arg : Expr)
   /-- Dependent sum. -/
-  | sigma (l l' : Nat) (A B : Expr)
+  | sigma (A B : Expr)
   /-- Pair formation. -/
-  | pair (l l' : Nat) (B t u : Expr)
+  | pair (B t u : Expr)
   /-- First component of a pair. -/
-  | fst (l l' : Nat) (A B p : Expr)
+  | fst (A B p : Expr)
   /-- Second component of a pair. -/
-  | snd (l l' : Nat) (A B p : Expr)
+  | snd (A B p : Expr)
   /-- Identity type. -/
   -- TODO: capitalize all the types
-  | Id (l : Nat) (A t u : Expr)
+  | Id (A t u : Expr)
   /-- A reflexive identity. -/
-  | refl (l : Nat) (t : Expr)
+  | refl (t : Expr)
   /-- Eliminates an identity. -/
-  | idRec (l l' : Nat) (t M r u h : Expr)
+  | idRec (t M r u h : Expr)
   /-- A type universe. -/
   | univ (l : Nat)
   /-- Type from a code. -/

@@ -64,7 +64,7 @@ instance : Fact (I.Wf slen Unit.snocAxioms) := ⟨I_wf⟩
 example : I.interpTm Unit.wf_val = sUnit' := by
   have hmem : I.interpTm Unit.wf_val ∈ I.ofTerm _ Unit.l Unit.val :=
     I.interpTm_mem Unit.wf_val
-  obtain ⟨sc, hsc, hcomp⟩ := I.mem_ofTerm_ax.1 hmem
+  obtain ⟨_, _, sc, hsc, hcomp⟩ := I.mem_ofTerm_ax.1 hmem
   have hax : I.ax Unit.name Unit.l = some sUnit' := rfl
   cases hsc.symm.trans hax
   exact hcomp.trans (by

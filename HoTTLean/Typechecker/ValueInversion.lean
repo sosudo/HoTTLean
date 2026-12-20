@@ -12,20 +12,20 @@ attribute [local grind .]
 
 theorem ValEqTp.inv_pi {Γ C vA vB l k k'} : ValEqTp E Γ l (.pi k k' vA vB) C →
     l = max k k' ∧ ∃ A B, ValEqTp E Γ k vA A ∧ ClosEqTp E Γ k k' A vB B ∧
-      (E ∣ Γ ⊢[max k k'] C ≡ .pi k k' A B) := by
+      (E ∣ Γ ⊢[max k k'] C ≡ .pi A B) := by
   mutual_induction ValEqTp
   all_goals grind [WfTp.pi, ClosEqTp.wf_tp]
 
 theorem ValEqTp.inv_sigma {Γ C vA vB l k k'} : ValEqTp E Γ l (.sigma k k' vA vB) C →
     l = max k k' ∧ ∃ A B, ValEqTp E Γ k vA A ∧ ClosEqTp E Γ k k' A vB B ∧
-      (E ∣ Γ ⊢[max k k'] C ≡ .sigma k k' A B) := by
+      (E ∣ Γ ⊢[max k k'] C ≡ .sigma A B) := by
   mutual_induction ValEqTp
   all_goals grind [WfTp.sigma, ClosEqTp.wf_tp]
 
 theorem ValEqTp.inv_Id {Γ C vA vt vu l k} : ValEqTp E Γ l (.Id k vA vt vu) C →
     l = k ∧ ∃ A t u,
       ValEqTp E Γ k vA A ∧ ValEqTm E Γ k vt t A ∧ ValEqTm E Γ k vu u A ∧
-      (E ∣ Γ ⊢[k] C ≡ .Id k A t u) := by
+      (E ∣ Γ ⊢[k] C ≡ .Id A t u) := by
   mutual_induction ValEqTp
   case Id =>
     introv vA vt vu
@@ -48,8 +48,8 @@ theorem ValEqTm.inv_lam {Γ C vA vb t l₀ l l'} : ValEqTm E Γ l₀ (.lam l l' 
     l₀ = max l l' ∧ ∃ A B b,
       (ValEqTp E Γ l vA A) ∧
       (ClosEqTm E Γ l l' A B vb b) ∧
-      (E ∣ Γ ⊢[max l l'] t ≡ .lam l l' A b : C) ∧
-      (E ∣ Γ ⊢[max l l'] C ≡ .pi l l' A B) := by
+      (E ∣ Γ ⊢[max l l'] t ≡ .lam A b : C) ∧
+      (E ∣ Γ ⊢[max l l'] C ≡ .pi A B) := by
   mutual_induction ValEqTm
   all_goals intros; rename_i eq; cases eq
   case conv_nf => grind [EqTm.conv_eq]
@@ -57,8 +57,8 @@ theorem ValEqTm.inv_lam {Γ C vA vb t l₀ l l'} : ValEqTm E Γ l₀ (.lam l l' 
 
 theorem ValEqTm.inv_pair {Γ C vt vu p l₀ l l'} : ValEqTm E Γ l₀ (.pair l l' vt vu) p C →
     l₀ = max l l' ∧ ∃ A B t u, (ValEqTm E Γ l vt t A) ∧ (ValEqTm E Γ l' vu u (B.subst t.toSb)) ∧
-      (E ∣ Γ ⊢[max l l'] p ≡ .pair l l' B t u : C) ∧
-      (E ∣ Γ ⊢[max l l'] C ≡ .sigma l l' A B) := by
+      (E ∣ Γ ⊢[max l l'] p ≡ .pair B t u : C) ∧
+      (E ∣ Γ ⊢[max l l'] C ≡ .sigma A B) := by
   mutual_induction ValEqTm
   all_goals intros; rename_i eq; cases eq
   case conv_nf => grind [EqTm.conv_eq]
@@ -66,7 +66,7 @@ theorem ValEqTm.inv_pair {Γ C vt vu p l₀ l l'} : ValEqTm E Γ l₀ (.pair l l
 
 theorem ValEqTm.inv_refl {Γ C vt r l₀ l} : ValEqTm E Γ l₀ (.refl l vt) r C →
     l₀ = l ∧ ∃ A t, (ValEqTm E Γ l vt t A) ∧
-      (E ∣ Γ ⊢[l] r ≡ .refl l t : C) ∧ (E ∣ Γ ⊢[l] C ≡ .Id l A t t) := by
+      (E ∣ Γ ⊢[l] r ≡ .refl t : C) ∧ (E ∣ Γ ⊢[l] C ≡ .Id A t t) := by
   mutual_induction ValEqTm
   case refl =>
     introv vt
@@ -112,41 +112,45 @@ theorem NeutEqTm.inv_bvar {Γ A t i l} : NeutEqTm E Γ l (.bvar i) t A →
 
 theorem NeutEqTm.inv_app {Γ vA C vf va t l₀ l l'} : NeutEqTm E Γ l₀ (.app l l' vA vf va) t C →
     l₀ = l' ∧ ∃ A B f a,
-      ValEqTp E Γ l vA A ∧ NeutEqTm E Γ (max l l') vf f (.pi l l' A B) ∧ ValEqTm E Γ l va a A ∧
-      (E ∣ Γ ⊢[l'] t ≡ .app l l' B f a : C) ∧ (E ∣ Γ ⊢[l'] C ≡ B.subst a.toSb) := by
+      (E ∣ (A, l) :: Γ ⊢[l'] B) ∧
+      ValEqTp E Γ l vA A ∧ NeutEqTm E Γ (max l l') vf f (.pi A B) ∧ ValEqTm E Γ l va a A ∧
+      (E ∣ Γ ⊢[l'] t ≡ .app B f a : C) ∧ (E ∣ Γ ⊢[l'] C ≡ B.subst a.toSb) := by
   mutual_induction NeutEqTm
-  all_goals intros; rename_i eq; cases eq
-  case conv_neut => grind [EqTm.conv_eq]
   case app =>
-    grind [WfTm.app, ValEqTm.wf_tm, NeutEqTm.wf_tm, WfSb.toSb, WfTp.subst, WfTp.inv_pi, WfTm.wf_tp]
+    grind [ValEqTm.wf_tm, NeutEqTm.wf_tm, WfTm.app, WfTp.subst, WfSb.toSb,
+      EqTm.refl_tm, EqTp.refl_tp]
+  all_goals grind [EqTm.conv_eq]
 
 theorem NeutEqTm.inv_fst {Γ C vp f l₀ l l'} : NeutEqTm E Γ l₀ (.fst l l' vp) f C →
-    l₀ = l ∧ ∃ A B p, NeutEqTm E Γ (max l l') vp p (.sigma l l' A B) ∧
-      (E ∣ Γ ⊢[l] f ≡ .fst l l' A B p : C) ∧ (E ∣ Γ ⊢[l] C ≡ A) := by
+    l₀ = l ∧ ∃ A B p,
+      (E ∣ (A, l) :: Γ ⊢[l'] B) ∧
+      NeutEqTm E Γ (max l l') vp p (.sigma A B) ∧
+      (E ∣ Γ ⊢[l] f ≡ .fst A B p : C) ∧ (E ∣ Γ ⊢[l] C ≡ A) := by
   mutual_induction NeutEqTm
-  all_goals intros; rename_i eq; cases eq
-  case conv_neut => grind [EqTm.conv_eq]
   case fst =>
-    grind [WfTm.fst, NeutEqTm.wf_tm, WfTm.wf_tp, WfTp.inv_sigma, WfTp.wf_ctx, WfCtx.inv_snoc]
+    grind [NeutEqTm.wf_tm, WfTm.fst, WfTp.wf_binder, EqTm.refl_tm, EqTp.refl_tp]
+  all_goals grind [EqTm.conv_eq]
 
 theorem NeutEqTm.inv_snd {Γ C vp s l₀ l l'} : NeutEqTm E Γ l₀ (.snd l l' vp) s C →
-    l₀ = l' ∧ ∃ A B p, NeutEqTm E Γ (max l l') vp p (.sigma l l' A B) ∧
-      (E ∣ Γ ⊢[l'] s ≡ .snd l l' A B p : C) ∧
-      (E ∣ Γ ⊢[l'] C ≡ B.subst (Expr.fst l l' A B p).toSb) := by
+    l₀ = l' ∧ ∃ A B p,
+      (E ∣ (A, l) :: Γ ⊢[l'] B) ∧
+      NeutEqTm E Γ (max l l') vp p (.sigma A B) ∧
+      (E ∣ Γ ⊢[l'] s ≡ .snd A B p : C) ∧
+      (E ∣ Γ ⊢[l'] C ≡ B.subst (Expr.fst A B p).toSb) := by
   mutual_induction NeutEqTm
-  all_goals intros; rename_i eq; cases eq
-  case conv_neut => grind [EqTm.conv_eq]
   case snd =>
-    grind [WfTm.snd, NeutEqTm.wf_tm, WfTm.wf_tp, WfTp.inv_sigma, WfTp.wf_ctx, WfCtx.inv_snoc]
+    grind [NeutEqTm.wf_tm, WfTm.snd, WfTm.fst, WfTp.subst, WfSb.toSb,
+      EqTm.refl_tm, EqTp.refl_tp]
+  all_goals grind [EqTm.conv_eq]
 
 theorem NeutEqTm.inv_idRec {Γ C vA cM va vr nh j l₀ l l'} :
     NeutEqTm E Γ l₀ (.idRec l l' vA va cM vr nh) j C → l₀ = l' ∧ ∃ A M t r u h,
       (ValEqTp E Γ l vA A) ∧
       (ValEqTm E Γ l va t A) ∧
-      (Clos₂EqTp E Γ A l (.Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0)) l l' cM M) ∧
-      (ValEqTm E Γ l' vr r (M.subst (.snoc t.toSb <| .refl l t))) ∧
-      (NeutEqTm E Γ l nh h (.Id l A t u)) ∧
-      (E ∣ Γ ⊢[l'] j ≡ .idRec l l' t M r u h : C) ∧
+      (Clos₂EqTp E Γ A l (.Id (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0)) l l' cM M) ∧
+      (ValEqTm E Γ l' vr r (M.subst (.snoc t.toSb <| .refl t))) ∧
+      (NeutEqTm E Γ l nh h (.Id A t u)) ∧
+      (E ∣ Γ ⊢[l'] j ≡ .idRec t M r u h : C) ∧
       (E ∣ Γ ⊢[l'] C ≡ M.subst (.snoc u.toSb h)) := by
   mutual_induction NeutEqTm
   case idRec => grind [NeutEqTm.wf_tm, WfTm.wf_tp, → NeutEqTm.idRec]

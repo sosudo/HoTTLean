@@ -13,18 +13,24 @@ structure Caches where
     Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq)
       Expr := {}
   equateNeutTm : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) Expr := {}
-  evalTp : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-  evalTm : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
+  evalTp : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
+  evalTm : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
   evalValTp : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
   evalValTm : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
   evalNeutTm : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-  evalClosTp : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-  forceClosTp : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-  evalClos₂Tp : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-  forceClos₂Tp :
+  evalClosTp : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
+  forceClosTp :
     Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-  evalClosTm : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
-  forceClosTm : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
+  evalClos₂Tp :
+    Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq)
+      (Expr × Expr) := {}
+  forceClos₂Tp :
+    Std.HashMap
+      (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq)
+      (Expr × Expr) := {}
+  evalClosTm : Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
+  forceClosTm :
+    Std.HashMap (ExprStructEq × ExprStructEq × ExprStructEq × ExprStructEq) (Expr × Expr) := {}
   evalEl : Std.HashMap (ExprStructEq) (Expr × Expr) := {}
   evalApp : Std.HashMap (ExprStructEq × ExprStructEq) (Expr × Expr) := {}
   evalFst : Std.HashMap (ExprStructEq) (Expr × Expr) := {}

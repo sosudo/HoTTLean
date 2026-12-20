@@ -22,8 +22,8 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
     let keq ← equateNat q($k) q($m)
     let keq' ← equateNat q($k') q($m')
     let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
-    let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($vA) q($vB)
-    let ⟨Bx', Bxpost'⟩ ← forceClosTp q($d) q($vA') q($vB')
+    let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($k) q($vA) q($vB)
+    let ⟨Bx', Bxpost'⟩ ← forceClosTp q($d) q($k) q($vA') q($vB')
     let Beq ← equateTp q($d + 1) q($k') q($Bx) q($Bx')
     return q(by as_aux_lemma =>
       introv _ vT vU
@@ -41,8 +41,8 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
     let keq ← equateNat q($k) q($m)
     let keq' ← equateNat q($k') q($m')
     let Aeq ← equateTp q($d) q($k) q($vA) q($vA')
-    let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($vA) q($vB)
-    let ⟨Bx', Bxpost'⟩ ← forceClosTp q($d) q($vA') q($vB')
+    let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($k) q($vA) q($vB)
+    let ⟨Bx', Bxpost'⟩ ← forceClosTp q($d) q($k) q($vA') q($vB')
     let Beq ← equateTp q($d + 1) q($k') q($Bx) q($Bx')
     return q(by as_aux_lemma =>
       introv _ vT vU
@@ -108,11 +108,11 @@ partial def equateTm (d : Q(Nat)) (l : Q(Nat)) (vT vt vu : Q(Val $χ)) :
   eventually (fun pf =>
     modify fun st => { st with equateTm := st.equateTm.insert key pf }) do
   match vT with
-  | ~q(.pi _ $k' $vA $vB) => do
+  | ~q(.pi $k $k' $vA $vB) => do
     let x : Q(Val $χ) := q(.neut (.bvar $d) $vA)
     let ⟨tx, txpost⟩ ← evalApp q($vt) q($x)
     let ⟨ux, uxpost⟩ ← evalApp q($vu) q($x)
-    let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($vA) q($vB)
+    let ⟨Bx, Bxpost⟩ ← forceClosTp q($d) q($k) q($vA) q($vB)
     let tueq ← equateTm q($d + 1) q($k') q($Bx) q($tx) q($ux)
     return q(by as_aux_lemma =>
       introv _ vT vt vu
@@ -123,15 +123,18 @@ partial def equateTm (d : Q(Nat)) (l : Q(Nat)) (vT vt vu : Q(Val $χ)) :
       apply EqTm.conv_eq _ eq.symm_tp
       replace vt := vt.conv_tp eq
       replace vu := vu.conv_tp eq
-      apply EqTm.lam_app vt.wf_tm |>.trans_tm _ |>.trans_tm (EqTm.lam_app vu.wf_tm).symm_tm
+      apply EqTm.lam_app vB.wf_tp vt.wf_tm
+        |>.trans_tm _
+        |>.trans_tm (EqTm.lam_app vB.wf_tp vu.wf_tm).symm_tm
 
       -- Show equality of lambdas
       gcongr
       have := NeutEqTm.bvar (eq.wf_ctx.snoc vA.wf_tp) (Lookup.zero ..)
       simp only [List.length_cons, Nat.sub_zero, Nat.add_one_sub_one] at this
       have xwf := ValEqTm.neut_tm (vA.wk vA.wf_tp) this
-      have tx := $txpost (vt.wk vA.wf_tp) xwf
-      have ux := $uxpost (vu.wk vA.wf_tp) xwf
+      have hBwk : _ := vB.wf_tp.subst (WfSb.wk vA.wf_tp |>.up vA.wf_tp)
+      have tx := $txpost hBwk (vt.wk vA.wf_tp) xwf
+      have ux := $uxpost hBwk (vu.wk vA.wf_tp) xwf
       simp only [autosubst] at tx ux
       have Bx := $Bxpost rfl vA vB
       convert ($tueq (by simp) Bx tx ux) using 1 <;> autosubst
@@ -142,7 +145,7 @@ partial def equateTm (d : Q(Nat)) (l : Q(Nat)) (vT vt vu : Q(Val $χ)) :
     let feq ← equateTm q($d) q($k) q($vA) q($tf) q($uf)
     let ⟨ts, tspost⟩ ← evalSnd q($vt)
     let ⟨us, uspost⟩ ← evalSnd q($vu)
-    let ⟨Btf, Btfpost⟩ ← evalClosTp q($vB) q($tf)
+    let ⟨Btf, Btfpost⟩ ← evalClosTp q($k) q($vB) q($tf)
     let seq ← equateTm q($d) q($k') q($Btf) q($ts) q($us)
     return q(by as_aux_lemma =>
       introv deq vT vt vu
@@ -153,18 +156,18 @@ partial def equateTm (d : Q(Nat)) (l : Q(Nat)) (vT vt vu : Q(Val $χ)) :
       apply EqTm.conv_eq _ eq.symm_tp
       replace vt := vt.conv_tp eq
       replace vu := vu.conv_tp eq
-      apply EqTm.pair_fst_snd vt.wf_tm |>.trans_tm _ |>.trans_tm
-        (EqTm.pair_fst_snd vu.wf_tm).symm_tm
+      apply EqTm.pair_fst_snd vB.wf_tp vt.wf_tm |>.trans_tm _ |>.trans_tm
+        (EqTm.pair_fst_snd vB.wf_tp vu.wf_tm).symm_tm
 
       -- Show equality of pairs
-      have tf := $tfpost vt
-      have uf := $ufpost vu
+      have tf := $tfpost vB.wf_tp vt
+      have uf := $ufpost vB.wf_tp vu
       have feq := $feq rfl vA tf uf
       apply EqTm.cong_pair (EqTp.refl_tp vB.wf_tp) feq
       . apply $seq rfl
         . apply $Btfpost vB tf
-        . apply $tspost vt
-        . apply ($uspost vu).conv_tp
+        . apply $tspost vB.wf_tp vt
+        . apply ($uspost vB.wf_tp vu).conv_tp
           exact vB.wf_tp.subst_eq (EqSb.toSb feq.symm_tm)
     )
   | ~q(.univ $k) => do
@@ -194,7 +197,7 @@ partial def equateTm (d : Q(Nat)) (l : Q(Nat)) (vT vt vu : Q(Val $χ)) :
         have ⟨_, _, _, _, eqt, eq⟩ := vt.inv_refl
         have ⟨_, _, _, _, eqt', eq'⟩ := vu.inv_refl
         subst_vars
-        have ⟨_, _, _, _, _⟩ := eq.symm_tp.trans_tp eq' |>.inv_Id
+        have ⟨_, _, _⟩ := eq.symm_tp.trans_tp eq' |>.inv_Id
         apply eqt.trans_tm _ |>.trans_tm eqt'.symm_tm
         apply EqTm.conv_eq _ eq.symm_tp
         gcongr
@@ -255,11 +258,15 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
     let aeq ← equateTm q($d) q($k) q($vA) q($va) q($va')
     return q(by as_aux_lemma =>
       introv _ nt nu
-      have ⟨_, _, _, _, _, vA, nf, va, eqt, eq⟩ := nt.inv_app
-      have ⟨_, _, _, _, _, vA', nf', va', eqt', eq'⟩ := nu.inv_app
+      have ⟨_, _, _, _, _, B, vA, nf, va, eqt, eq⟩ := nt.inv_app
+      have ⟨_, _, _, _, _, B', vA', nf', va', eqt', eq'⟩ := nu.inv_app
       subst_vars
       have ⟨Peq, feq⟩ := $feq rfl nf nf'
-      have ⟨_, _, _, Aeq, Beq⟩ := Peq.inv_pi
+      have ⟨l₁, l₂, _, Aeq, Beq⟩ := Peq.inv_pi
+      have hl₁ : l₁ = _ := Aeq.wf_left.uniq_lvl vA.wf_tp
+      subst l₁
+      have hl₂ : l₂ = l := Beq.wf_left.uniq_lvl B
+      subst l₂
       have aeq := $aeq rfl vA va (va'.conv_tp Aeq.symm_tp)
       have Baeq := Beq.subst_eq (EqSb.toSb aeq)
       have TUeq := eq.trans_tp Baeq |>.trans_tp eq'.symm_tp;
@@ -273,44 +280,52 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
     let peq ← equateNeutTm q($d) q($p) q($p')
     return q(by as_aux_lemma =>
       introv deq nt nu
-      have ⟨_, _, _, _, p, eqt, eq⟩ := nt.inv_fst
-      have ⟨_, _, _, _, p', eqt', eq'⟩ := nu.inv_fst
+      have ⟨_, _, _, _, B, p, eqt, eq⟩ := nt.inv_fst
+      have ⟨_, _, _, _, B', p', eqt', eq'⟩ := nu.inv_fst
       subst_vars
       have ⟨Seq, peq⟩ := $peq rfl p p'
-      have ⟨_, _, _, Aeq, Beq⟩ := Seq.inv_sigma
+      have ⟨l₁, l₂, _, Aeq, Beq⟩ := Seq.inv_sigma
+      have hl₁ : l₁ = l := Aeq.wf_left.uniq_lvl B.wf_binder
+      subst l₁
+      have hl₂ : l₂ = _ := Beq.wf_left.uniq_lvl B
+      subst l₂
       have TUeq := eq.trans_tp Aeq |>.trans_tp eq'.symm_tp
       refine ⟨TUeq, ?_⟩
       apply eqt.trans_tm _ |>.trans_tm (eqt'.conv_eq TUeq.symm_tp).symm_tm
       apply EqTm.conv_eq _ eq.symm_tp
-      gcongr
+      exact EqTm.cong_fst Aeq Beq peq
     )
   | ~q(.snd $k _ $p), ~q(.snd $m _ $p') => do
     let km ← equateNat q($k) q($m)
     let peq ← equateNeutTm q($d) q($p) q($p')
     return q(by as_aux_lemma =>
       introv deq nt nu
-      have ⟨_, _, _, _, p, eqt, eq⟩ := nt.inv_snd
-      have ⟨_, _, _, _, p', eqt', eq'⟩ := nu.inv_snd
+      have ⟨_, _, _, _, B, p, eqt, eq⟩ := nt.inv_snd
+      have ⟨_, _, _, _, B', p', eqt', eq'⟩ := nu.inv_snd
       subst_vars
       have ⟨Seq, peq⟩ := $peq rfl p p'
-      have ⟨_, _, _, Aeq, Beq⟩ := Seq.inv_sigma
+      have ⟨l₁, l₂, _, Aeq, Beq⟩ := Seq.inv_sigma
+      have hl₁ : l₁ = _ := Aeq.wf_left.uniq_lvl B.wf_binder
+      subst l₁
+      have hl₂ : l₂ = l := Beq.wf_left.uniq_lvl B
+      subst l₂
       refine have TUeq := ?_; ⟨TUeq, ?_⟩
       . apply eq.trans_tp _ |>.trans_tp eq'.symm_tp
         exact Beq.subst_eq (EqSb.toSb (EqTm.cong_fst Aeq Beq peq))
       . apply eqt.trans_tm _ |>.trans_tm (eqt'.conv_eq TUeq.symm_tp).symm_tm
         apply EqTm.conv_eq _ eq.symm_tp
-        gcongr
+        exact EqTm.cong_snd Aeq Beq peq
     )
   | ~q(.idRec $k $k' $vA $va $cM $vr $nh), ~q(.idRec $m $m' $vA' $va' $cM' $vr' $nh') => do
     let km ← equateNat q($k) q($m)
     let km' ← equateNat q($k') q($m')
     let heq ← equateNeutTm q($d) q($nh) q($nh')
     let ⟨Mx, Mxpost⟩ ← forceClos₂Tp
-      q($d) q($vA) q(.Id $k $vA $va (.neut (.bvar $d) $vA)) q($cM)
+      q($d) q($k) q($k) q($vA) q(.Id $k $vA $va (.neut (.bvar $d) $vA)) q($cM)
     let ⟨Mx', Mxpost'⟩ ← forceClos₂Tp
-      q($d) q($vA') q(.Id $k $vA' $va' (.neut (.bvar $d) $vA')) q($cM')
+      q($d) q($k) q($k) q($vA') q(.Id $k $vA' $va' (.neut (.bvar $d) $vA')) q($cM')
     let Meq ← equateTp q($d + 2) q($k') q($Mx) q($Mx')
-    let ⟨Mrfl, Mrflpost⟩ ← evalClos₂Tp q($cM) q($va) q(.refl $k $va)
+    let ⟨Mrfl, Mrflpost⟩ ← evalClos₂Tp q($k) q($k) q($cM) q($va) q(.refl $k $va)
     let req ← equateTm q($d) q($k') q($Mrfl) q($vr) q($vr')
     return q(by as_aux_lemma =>
       introv _ nt nu
@@ -318,7 +333,7 @@ partial def equateNeutTm (d : Q(Nat)) (nt nu : Q(Neut $χ)) :
       have ⟨_, _, _, _, _, _, _, vA', va', cM', vr', nh', eqt', eq'⟩ := nu.inv_idRec
       subst_vars
       have ⟨eqId, heq⟩ := $heq rfl nh nh'
-      have ⟨_, _, Aeq, aeq, beq⟩ := eqId.inv_Id
+      have ⟨Aeq, aeq, beq⟩ := eqId.inv_Id
       have Mx := $Mxpost rfl vA (.Id_bvar vA va) cM
       have Mx' := $Mxpost' rfl vA' (.Id_bvar vA' va') cM'
       have Meq := by

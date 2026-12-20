@@ -13,16 +13,43 @@ open Qq
 -- Qq bug: shadowing by `u : Q(Expr)` below causes 'unbound level param' errors.
 variable {_u : Lean.Level} {χ : Q(Type _u)}
 
+/-- Synthesize the universe level of an expression given the context levels,
+returning a kernel-checkable equality `synthLvl.go lvls e = l`. -/
+private def evalSynthLvl (lvls : Q(List Nat)) (e : Q(Expr $χ)) :
+    Lean.MetaM ((l : Q(Nat)) × Q(synthLvl.go $lvls $e = $l)) := do
+  let l : Q(Nat) ← Lean.Meta.whnf q(synthLvl.go $lvls $e)
+  have : $l =Q synthLvl.go $lvls $e := .unsafeIntro
+  return ⟨l, q(rfl)⟩
+
+private theorem inv_fst_full {χ : Type _} {E : Axioms χ} {Γ : Ctx χ} {A B C p : Expr χ} {l : ℕ} :
+    E ∣ Γ ⊢[l] .fst A B p : C →
+    ∃ l', WfTp E ((A, l) :: Γ) l' B ∧ WfTm E Γ (max l l') (.sigma A B) p ∧ EqTp E Γ l C A := by
+  mutual_induction WfTm
+  case fst' =>
+    intros; rename_i eq; cases eq
+    exact ⟨_, ‹_›, ‹_›, .refl_tp (WfTp.wf_binder ‹_›)⟩
+  case conv => grind [EqTp.symm_tp, EqTp.trans_tp]
+
+private theorem inv_snd_full {χ : Type _} {E : Axioms χ} {Γ : Ctx χ} {A B C p : Expr χ} {l' : ℕ} :
+    E ∣ Γ ⊢[l'] .snd A B p : C →
+    ∃ l, WfTp E ((A, l) :: Γ) l' B ∧ WfTm E Γ (max l l') (.sigma A B) p ∧
+      EqTp E Γ l' C (B.subst (Expr.fst A B p).toSb) := by
+  mutual_induction WfTm
+  case snd' =>
+    intros; rename_i eq; cases eq
+    exact ⟨_, ‹_›, ‹_›, .refl_tp (WfTp.subst ‹_› (WfSb.toSb (WfTm.fst ‹_› ‹_›)))⟩
+  case conv => grind [EqTp.symm_tp, EqTp.trans_tp]
+
 mutual
 
 /-- Evaluate a type in an environment of values.
 
 Note: we use `as_aux_lemma` pervasively to minimize the size of produced proof terms. -/
-partial def evalTp (env : Q(List (Val $χ))) (T' : Q(Expr $χ)) :
+partial def evalTp (env : Q(List (Val $χ))) (lvls : Q(List Nat)) (T' : Q(Expr $χ)) :
     TypecheckerM ((v : Q(Val $χ)) ×
-      Q(∀ {E Γ Δ σ l}, EnvEqSb E Δ $env σ Γ → (E ∣ Γ ⊢[l] ($T')) →
-        ValEqTp E Δ l $v (($T').subst σ))) := do
-  let key := (⟨env⟩, ⟨T'⟩)
+      Q(∀ {E Γ Δ σ l}, EnvEqSb E Δ $env σ Γ → $lvls = Γ.map (·.2) →
+        (E ∣ Γ ⊢[l] ($T')) → ValEqTp E Δ l $v (($T').subst σ))) := do
+  let key := (⟨env⟩, ⟨lvls⟩, ⟨T'⟩)
   if let some (v, pf) := (← get).evalTp[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalTp := st.evalTp.insert key (v, pf) }) do
@@ -34,46 +61,63 @@ partial def evalTp (env : Q(List (Val $χ))) (T' : Q(Expr $χ)) :
   let T : Q(Expr $χ) ← Lean.Meta.whnf T'
   have _ : $T =Q $T' := .unsafeIntro
   match T with
-  | ~q(.pi $l $l' $A $B) => do
-    let ⟨vA, vApost⟩ ← evalTp q($env) q($A)
-    return ⟨q(.pi $l $l' $vA (.of_expr $env $B)), q(by as_aux_lemma =>
-      introv env T
-      obtain ⟨rfl, B⟩ := T.inv_pi
-      have vAeq := $vApost env B.wf_binder
+  | ~q(.pi $A $B) => do
+    let ⟨l, hl⟩ ← evalSynthLvl q($lvls) q($A)
+    let ⟨l', hl'⟩ ← evalSynthLvl q($l :: $lvls) q($B)
+    let ⟨vA, vApost⟩ ← evalTp q($env) q($lvls) q($A)
+    return ⟨q(.pi $l $l' $vA (.of_expr $env $lvls $B)), q(by as_aux_lemma =>
+      introv env hlvls T
+      obtain ⟨l₁, l₂, rfl, B⟩ := T.inv_pi
+      have h1 : l₁ = $l := B.wf_binder.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $A) hlvls.symm).trans $hl
+      have h2 : l₂ = $l' := B.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $B) (congrArg₂ List.cons h1 hlvls.symm)).trans $hl'
+      subst h1 h2
+      have vAeq := $vApost env hlvls B.wf_binder
       apply ValEqTp.pi vAeq
-      apply ClosEqTp.clos_tp env (EqTp.refl_tp vAeq.wf_tp) B
+      apply ClosEqTp.clos_tp env hlvls (EqTp.refl_tp vAeq.wf_tp) B
     )⟩
-  | ~q(.sigma $l $l' $A $B) => do
-    let ⟨vA, vApost⟩ ← evalTp q($env) q($A)
-    return ⟨q(.sigma $l $l' $vA (.of_expr $env $B)), q(by as_aux_lemma =>
-      introv env T
-      obtain ⟨rfl, B⟩ := T.inv_sigma
-      have vAeq := $vApost env B.wf_binder
+  | ~q(.sigma $A $B) => do
+    let ⟨l, hl⟩ ← evalSynthLvl q($lvls) q($A)
+    let ⟨l', hl'⟩ ← evalSynthLvl q($l :: $lvls) q($B)
+    let ⟨vA, vApost⟩ ← evalTp q($env) q($lvls) q($A)
+    return ⟨q(.sigma $l $l' $vA (.of_expr $env $lvls $B)), q(by as_aux_lemma =>
+      introv env hlvls T
+      obtain ⟨l₁, l₂, rfl, B⟩ := T.inv_sigma
+      have h1 : l₁ = $l := B.wf_binder.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $A) hlvls.symm).trans $hl
+      have h2 : l₂ = $l' := B.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $B) (congrArg₂ List.cons h1 hlvls.symm)).trans $hl'
+      subst h1 h2
+      have vAeq := $vApost env hlvls B.wf_binder
       apply ValEqTp.sigma vAeq
-      apply ClosEqTp.clos_tp env (EqTp.refl_tp vAeq.wf_tp) B
+      apply ClosEqTp.clos_tp env hlvls (EqTp.refl_tp vAeq.wf_tp) B
     )⟩
-  | ~q(.Id $l $A $t $u) => do
-    let ⟨vA, vApost⟩ ← evalTp q($env) q($A)
-    let ⟨vt, vtpost⟩ ← evalTm q($env) q($t)
-    let ⟨vu, vupost⟩ ← evalTm q($env) q($u)
+  | ~q(.Id $A $t $u) => do
+    let ⟨l, hl⟩ ← evalSynthLvl q($lvls) q($A)
+    let ⟨vA, vApost⟩ ← evalTp q($env) q($lvls) q($A)
+    let ⟨vt, vtpost⟩ ← evalTm q($env) q($lvls) q($t)
+    let ⟨vu, vupost⟩ ← evalTm q($env) q($lvls) q($u)
     return ⟨q(.Id $l $vA $vt $vu), q(by as_aux_lemma =>
-      introv env T
+      introv env hlvls T
       simp +zetaDelta only [Expr.subst]
-      have ⟨_, t, u⟩ := T.inv_Id
-      subst_vars
-      apply ValEqTp.Id ($vApost env t.wf_tp) ($vtpost env t) ($vupost env u)
+      have ⟨t, u⟩ := T.inv_Id
+      have h1 : l = $l := t.wf_tp.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $A) hlvls.symm).trans $hl
+      subst h1
+      apply ValEqTp.Id ($vApost env hlvls t.wf_tp) ($vtpost env hlvls t) ($vupost env hlvls u)
     )⟩
   | ~q(.el $a) => do
-    let ⟨va, vapost⟩ ← evalTm q($env) q($a)
+    let ⟨va, vapost⟩ ← evalTm q($env) q($lvls) q($a)
     let ⟨v, vpost⟩ ← evalEl q($va)
     return ⟨v, q(by as_aux_lemma =>
-      introv env T
-      have := $vapost env T.inv_el
+      introv env hlvls T
+      have := $vapost env hlvls T.inv_el
       exact $vpost this
     )⟩
   | ~q(.univ $l) =>
     return ⟨q(.univ $l), q(by as_aux_lemma =>
-      introv env T
+      introv env hlvls T
       cases T.inv_univ
       have := T.le_univMax
       exact ValEqTp.univ env.wf_dom (by omega)
@@ -81,11 +125,11 @@ partial def evalTp (env : Q(List (Val $χ))) (T' : Q(Expr $χ)) :
   | T => throwError "expected a type, got{Lean.indentExpr T}"
 
 /-- Evaluate a term in an environment of values. -/
-partial def evalTm (env : Q(List (Val $χ))) (t' : Q(Expr $χ)) :
+partial def evalTm (env : Q(List (Val $χ))) (lvls : Q(List Nat)) (t' : Q(Expr $χ)) :
     TypecheckerM ((v : Q(Val $χ)) ×
-      Q(∀ {E Γ Δ σ A l}, EnvEqSb E Δ $env σ Γ → (E ∣ Γ ⊢[l] ($t') : A) →
-        ValEqTm E Δ l $v (($t').subst σ) (A.subst σ))) := do
-  let key := (⟨env⟩, ⟨t'⟩)
+      Q(∀ {E Γ Δ σ A l}, EnvEqSb E Δ $env σ Γ → $lvls = Γ.map (·.2) →
+        (E ∣ Γ ⊢[l] ($t') : A) → ValEqTm E Δ l $v (($t').subst σ) (A.subst σ))) := do
+  let key := (⟨env⟩, ⟨lvls⟩, ⟨t'⟩)
   if let some (v, pf) := (← get).evalTm[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalTm := st.evalTm.insert key (v, pf) }) do
@@ -94,13 +138,13 @@ partial def evalTm (env : Q(List (Val $χ))) (t' : Q(Expr $χ)) :
   have _ : $t =Q $t' := .unsafeIntro
   match t with
   | ~q(.ax $c $A) =>
-    let ⟨vA, vApost⟩ ← evalTp q($env) q($A)
+    let ⟨vA, vApost⟩ ← evalTp q($env) q($lvls) q($A)
     return ⟨q(.neut (.ax $c $vA) $vA), q(by as_aux_lemma =>
-      introv env t
-      have ⟨Al, Ec, _, _, eq⟩ := t.inv_ax
+      introv env hlvls t
+      have ⟨Al, Ec, hAeq, _, eq⟩ := t.inv_ax
+      have := $vApost env hlvls (hAeq ▸ eq.wf_right)
       subst_vars
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      have := $vApost env eq.wf_right
       apply ValEqTm.neut_tm this
       simp +zetaDelta only [Expr.subst, Expr.subst_of_isClosed _ Al.2.1] at this ⊢
       apply NeutEqTm.ax env.wf_dom Ec this
@@ -116,7 +160,7 @@ partial def evalTm (env : Q(List (Val $χ))) (t' : Q(Expr $χ)) :
         note: expected 'some _', got{Lean.indentExpr v}"
     have : $v =Q $env[$i]? := .unsafeIntro -- FIXME: `whnfQ`?
     return ⟨v', q(by as_aux_lemma =>
-      introv env t
+      introv env hlvls t
       have ⟨_, lk, eq⟩ := t.inv_bvar
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
       convert env.lookup_eq lk using 1
@@ -125,91 +169,124 @@ partial def evalTm (env : Q(List (Val $χ))) (t' : Q(Expr $χ)) :
       rw [h]
       all_goals rfl
     )⟩
-  | ~q(.lam $k $k' $C $b) => do
-    let ⟨vC, vCpost⟩ ← evalTp q($env) q($C)
-    return ⟨q(.lam $k $k' $vC (.of_expr $env $b)), q(by as_aux_lemma =>
-      introv env t
-      obtain ⟨rfl, B, b, eq⟩ := t.inv_lam
+  | ~q(.lam $C $b) => do
+    let ⟨k, hk⟩ ← evalSynthLvl q($lvls) q($C)
+    let ⟨k', hk'⟩ ← evalSynthLvl q($k :: $lvls) q($b)
+    let ⟨vC, vCpost⟩ ← evalTp q($env) q($lvls) q($C)
+    return ⟨q(.lam $k $k' $vC (.of_expr $env $lvls $b)), q(by as_aux_lemma =>
+      introv env hlvls t
+      obtain ⟨l₁, l₂, B, rfl, b, eq⟩ := t.inv_lam
+      have h1 : l₁ = $k := b.wf_binder.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $C) hlvls.symm).trans $hk
+      have h2 : l₂ = $k' := b.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $b) (congrArg₂ List.cons h1 hlvls.symm)).trans $hk'
+      subst h1 h2
       have C := b.wf_binder
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      apply ValEqTm.lam ($vCpost env C) <| ClosEqTm.clos_tm env _ _ b
+      apply ValEqTm.lam ($vCpost env hlvls C) <| ClosEqTm.clos_tm env hlvls _ _ b
       . exact EqTp.refl_tp <| C.subst env.wf_sb
       . exact EqTp.refl_tp <| b.wf_tp.subst (env.wf_sb.up C)
     )⟩
-  | ~q(.app $k $k' $B $f $a) => do
-    let ⟨vf, vfpost⟩ ← evalTm q($env) q($f)
-    let ⟨va, vapost⟩ ← evalTm q($env) q($a)
+  | ~q(.app $B $f $a) => do
+    let ⟨vf, vfpost⟩ ← evalTm q($env) q($lvls) q($f)
+    let ⟨va, vapost⟩ ← evalTm q($env) q($lvls) q($a)
     let ⟨v, vpost⟩ ← evalApp q($vf) q($va)
     return ⟨v, q(by as_aux_lemma =>
-      introv env t
-      obtain ⟨rfl, _, f, a, eq⟩ := t.inv_app
-      apply $vpost ($vfpost env f) ($vapost env a) |>.conv_tp
+      introv env hlvls t
+      obtain ⟨l₁, A, f, a, eq⟩ := t.inv_app
+      have ⟨l₁', l₂', hmax, hB⟩ := f.wf_tp.inv_pi
+      have hl₁ : l₁' = l₁ := hB.wf_binder.uniq_lvl a.wf_tp
+      subst hl₁
+      have hl₂ : l₂' = l := (hB.subst (WfSb.toSb a)).uniq_lvl eq.wf_right
+      subst hl₂
+      apply $vpost (hB.subst (env.wf_sb.up hB.wf_binder))
+        ($vfpost env hlvls f) ($vapost env hlvls a) |>.conv_tp
       convert eq.subst env.wf_sb |>.symm_tp using 1
       autosubst
     )⟩
-  | ~q(.pair $k $k' $B $f $s) => do
-    let ⟨vf, vfpost⟩ ← evalTm q($env) q($f)
-    let ⟨vs, vspost⟩ ← evalTm q($env) q($s)
+  | ~q(.pair $B $f $s) => do
+    let ⟨k, hk⟩ ← evalSynthLvl q($lvls) q($f)
+    let ⟨k', hk'⟩ ← evalSynthLvl q($lvls) q($s)
+    let ⟨vf, vfpost⟩ ← evalTm q($env) q($lvls) q($f)
+    let ⟨vs, vspost⟩ ← evalTm q($env) q($lvls) q($s)
     return ⟨q(.pair $k $k' $vf $vs), q(by as_aux_lemma =>
-      introv env t
-      obtain ⟨rfl, _, t, u, eq⟩ := t.inv_pair
-      have ⟨_, B⟩ := eq.wf_right.inv_sigma
+      introv env hlvls t
+      obtain ⟨l₁, l₂, _, rfl, f, s, eq⟩ := t.inv_pair
+      have h1 : l₁ = $k := f.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $f) hlvls.symm).trans $hk
+      have h2 : l₂ = $k' := s.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $s) hlvls.symm).trans $hk'
+      subst h1 h2
+      have ⟨l₁', l₂', hmax, B⟩ := eq.wf_right.inv_sigma
+      have hl₁ : l₁' = l₁ := B.wf_binder.uniq_lvl f.wf_tp
+      subst hl₁
+      have hl₂ : l₂' = l₂ := (B.subst (WfSb.toSb f)).uniq_lvl s.wf_tp
+      subst hl₂
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      apply ValEqTm.pair (B.subst (env.wf_sb.up B.wf_binder)) ($vfpost env t)
-      convert ($vspost env u) using 1
+      apply ValEqTm.pair (B.subst (env.wf_sb.up B.wf_binder)) ($vfpost env hlvls f)
+      convert ($vspost env hlvls s) using 1
       autosubst
     )⟩
-  | ~q(.fst $k $k' $A $B $p) => do
-    let ⟨vp, vppost⟩ ← evalTm q($env) q($p)
+  | ~q(.fst $A $B $p) => do
+    let ⟨vp, vppost⟩ ← evalTm q($env) q($lvls) q($p)
     let ⟨v, vpost⟩ ← evalFst q($vp)
     return ⟨v, q(by as_aux_lemma =>
-      introv env t
-      obtain ⟨rfl, p, eq⟩ := t.inv_fst
+      introv env hlvls t
+      obtain ⟨l₂, hB, p, eq⟩ := inv_fst_full t
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      exact $vpost ($vppost env p)
+      have hp' := $vppost env hlvls p
+      exact $vpost (hB.subst (env.wf_sb.up hB.wf_binder)) hp'
     )⟩
-  | ~q(.snd $k $k' $A $B $p) => do
-    let ⟨vp, vppost⟩ ← evalTm q($env) q($p)
+  | ~q(.snd $A $B $p) => do
+    let ⟨vp, vppost⟩ ← evalTm q($env) q($lvls) q($p)
     let ⟨v, vpost⟩ ← evalSnd q($vp)
     return ⟨v, q(by as_aux_lemma =>
-      introv env t
-      obtain ⟨rfl, p, eq⟩ := t.inv_snd
+      introv env hlvls t
+      obtain ⟨l₁, hB, p, eq⟩ := inv_snd_full t
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      convert ($vpost) ($vppost env p) using 1
+      have hp' := $vppost env hlvls p
+      have := $vpost (hB.subst (env.wf_sb.up hB.wf_binder)) hp'
+      convert this using 1
       all_goals first | rfl | autosubst
     )⟩
-  | ~q(.refl $l $u) => do
-    let ⟨vu, vupost⟩ ← evalTm q($env) q($u)
+  | ~q(.refl $u) => do
+    let ⟨l, hl⟩ ← evalSynthLvl q($lvls) q($u)
+    let ⟨vu, vupost⟩ ← evalTm q($env) q($lvls) q($u)
     return ⟨q(.refl $l $vu), q(by as_aux_lemma =>
-      introv env t
-      have ⟨_, _, u, eq⟩ := t.inv_refl
-      subst_vars
+      introv env hlvls t
+      have ⟨_, u, eq⟩ := t.inv_refl
+      have h1 : l = $l := u.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $u) hlvls.symm).trans $hl
+      subst h1
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      apply ValEqTm.refl ($vupost env u)
+      apply ValEqTm.refl ($vupost env hlvls u)
     )⟩
-  | ~q(.idRec $l $l' _ $M $r _ $h) => do
-    let ⟨vr, vrpost⟩ ← evalTm q($env) q($r)
-    let ⟨vh, vhpost⟩ ← evalTm q($env) q($h)
-    let ⟨v, vpost⟩ ← evalIdRec q($l') q(.of_expr $env $M) q($vr) q($vh)
+  | ~q(.idRec $t $M $r $u $h) => do
+    let ⟨l', hl'⟩ ← evalSynthLvl q($lvls) q($r)
+    let ⟨vr, vrpost⟩ ← evalTm q($env) q($lvls) q($r)
+    let ⟨vh, vhpost⟩ ← evalTm q($env) q($lvls) q($h)
+    let ⟨v, vpost⟩ ← evalIdRec q($l') q(.of_expr $env $lvls $M) q($vr) q($vh)
     return ⟨v, q(by as_aux_lemma =>
-      introv env rec
-      have ⟨_, _, t, M, r, u, h, eq⟩ := rec.inv_idRec
-      subst_vars
+      introv env hlvls rec
+      have ⟨l₁, _, t, M, r, u, h, eq⟩ := rec.inv_idRec
+      have h1 : l = $l' := r.lvl_eq_synthLvl.trans <|
+        (congrArg (fun xs => synthLvl.go xs $r) hlvls.symm).trans $hl'
+      subst h1
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
       rw [Expr.subst_snoc_toSb_subst]
       have tE := t.subst env.wf_sb
-      apply $vpost _ (autosubst% $vrpost env r) ($vhpost env h)
-      apply Clos₂EqTp.clos₂_tp env (.refl_tp tE.wf_tp) _ M
+      apply $vpost _ (autosubst% $vrpost env hlvls r) ($vhpost env hlvls h)
+      apply Clos₂EqTp.clos₂_tp env hlvls (.refl_tp tE.wf_tp) _ M
       autosubst; apply EqTp.refl_tp <| autosubst% WfTp.Id_bvar tE
     )⟩
   | ~q(.code $A) => do
-    let ⟨vA, vApost⟩ ← evalTp q($env) q($A)
+    let ⟨vA, vApost⟩ ← evalTp q($env) q($lvls) q($A)
     return ⟨q(.code $vA), q(by as_aux_lemma =>
-      introv env t
+      introv env hlvls t
       obtain ⟨_, rfl, A, eq⟩ := t.inv_code
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
       have := t.le_univMax
-      apply ValEqTm.code (by omega) ($vApost env A)
+      apply ValEqTm.code (by omega) ($vApost env hlvls A)
     )⟩
   | t => throwError "expected a term, got{Lean.indentExpr t}"
 
@@ -234,7 +311,7 @@ partial def evalValTp (env : Q(List (Val $χ))) (vT' : Q(Val $χ)) :
   have _ : $vT =Q $vT' := .unsafeIntro
   match vT with
   | ~q(.pi $k $k' $vA $vB) =>
-    let ⟨vB, vBpost⟩ ← forceClosTp q(($env).length) q($vA) q($vB)
+    let ⟨vB, vBpost⟩ ← forceClosTp q(($env).length) q($k) q($vA) q($vB)
     let ⟨vA, vApost⟩ ← evalValTp q($env) q($vA)
     return ⟨q(.pi $k $k' $vA (.of_val $env $vB)), q(by as_aux_lemma =>
       introv env vT
@@ -247,7 +324,7 @@ partial def evalValTp (env : Q(List (Val $χ))) (vT' : Q(Val $χ)) :
         $vBpost env.eq_length vA vB
     )⟩
   | ~q(.sigma $k $k' $vA $vB) =>
-    let ⟨vB, vBpost⟩ ← forceClosTp q(($env).length) q($vA) q($vB)
+    let ⟨vB, vBpost⟩ ← forceClosTp q(($env).length) q($k) q($vA) q($vB)
     let ⟨vA, vApost⟩ ← evalValTp q($env) q($vA)
     return ⟨q(.sigma $k $k' $vA (.of_val $env $vB)), q(by as_aux_lemma =>
       introv env vT
@@ -301,7 +378,7 @@ partial def evalValTm (env : Q(List (Val $χ))) (vt : Q(Val $χ)) :
   match vt with
   | ~q(.lam $k $k' $vA $b) =>
     -- NOTE: the binder type argument to `forceClosTm` is the only reason we annotate `Val.lam`.
-    let ⟨vb, vbpost⟩ ← forceClosTm q(($env).length) q($vA) q($b)
+    let ⟨vb, vbpost⟩ ← forceClosTm q(($env).length) q($k) q($vA) q($b)
     let ⟨vA, vApost⟩ ← evalValTp q($env) q($vA)
     return ⟨q(.lam $k $k' $vA (.of_val $env $vb)), q(by as_aux_lemma =>
       introv env vt
@@ -324,7 +401,11 @@ partial def evalValTm (env : Q(List (Val $χ))) (vt : Q(Val $χ)) :
       subst_vars
       apply ValEqTm.conv_tm _ (eqt.subst env.wf_sb).symm_tm
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      have ⟨_, B⟩ := eq.wf_right.inv_sigma
+      have ⟨l₁, l₂, _, B⟩ := eq.wf_right.inv_sigma
+      have hl₁ : l₁ = $k := B.wf_binder.uniq_lvl vf.wf_tm.wf_tp
+      subst hl₁
+      have hl₂ : l₂ = $k' := (B.subst (WfSb.toSb vf.wf_tm)).uniq_lvl vs.wf_tm.wf_tp
+      subst hl₂
       apply ValEqTm.pair (B.subst (env.wf_sb.up B.wf_binder)) ($vfpost env vf)
       convert ($vspost env vs) using 1; autosubst
     )⟩
@@ -406,11 +487,12 @@ partial def evalNeutTm (env : Q(List (Val $χ))) (nt : Q(Neut $χ)) :
     let ⟨v, vpost⟩ ← evalApp q($vf) q($va)
     return ⟨v, q(by as_aux_lemma =>
       introv env nt
-      have ⟨_, _, _, _, _, _, nf, va, eqt, eq⟩ := nt.inv_app
+      have ⟨_, _, _, _, _, B, _, nf, va, eqt, eq⟩ := nt.inv_app
       subst_vars
       apply ValEqTm.conv_tm _ (eqt.subst env.wf_sb).symm_tm
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      convert ($vpost ($vfpost env nf) ($vapost env va)) using 1
+      convert ($vpost (B.subst (env.wf_sb.up B.wf_binder))
+        ($vfpost env nf) ($vapost env va)) using 1
       all_goals autosubst
     )⟩
   | ~q(.fst $k $k' $np) =>
@@ -418,28 +500,28 @@ partial def evalNeutTm (env : Q(List (Val $χ))) (nt : Q(Neut $χ)) :
     let ⟨v, vpost⟩ ← evalFst q($vp)
     return ⟨v, q(by as_aux_lemma =>
       introv env nt
-      have ⟨_, _, _, _, np_eq, eqt, eq⟩ := nt.inv_fst
+      have ⟨_, _, _, _, B, np_eq, eqt, eq⟩ := nt.inv_fst
       subst_vars
       apply ValEqTm.conv_tm _ (eqt.subst env.wf_sb).symm_tm
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      exact $vpost ($vppost env np_eq)
+      exact $vpost (B.subst (env.wf_sb.up B.wf_binder)) ($vppost env np_eq)
     )⟩
   | ~q(.snd $k $k' $np) =>
     let ⟨vp, vppost⟩ ← evalNeutTm q($env) q($np)
     let ⟨v, vpost⟩ ← evalSnd q($vp)
     return ⟨v, q(by as_aux_lemma =>
       introv env nt
-      have ⟨_, _, _, _, np_eq, eqt, eq⟩ := nt.inv_snd
+      have ⟨_, _, _, _, B, np_eq, eqt, eq⟩ := nt.inv_snd
       subst_vars
       apply ValEqTm.conv_tm _ (eqt.subst env.wf_sb).symm_tm
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      convert ($vpost ($vppost env np_eq)) using 1
+      convert ($vpost (B.subst (env.wf_sb.up B.wf_binder)) ($vppost env np_eq)) using 1
       all_goals autosubst
     )⟩
   | ~q(.idRec $k $k' $vA $va $cM $vr $vh) =>
     /- NOTE: the type arguments to `forceClos₂Tp`
     are the only reason we annotate `Neut.idRec` with `vA`, `va`. -/
-    let ⟨cM, cMpost⟩ ← forceClos₂Tp q(($env).length)
+    let ⟨cM, cMpost⟩ ← forceClos₂Tp q(($env).length) q($k) q($k)
       q($vA) q(.Id $k $vA $va (.neut (.bvar ($env).length) $vA)) q($cM)
     let ⟨vr, vrpost⟩ ← evalValTm q($env) q($vr)
     let ⟨vh, vhpost⟩ ← evalNeutTm q($env) q($vh)
@@ -465,22 +547,23 @@ partial def evalNeutTm (env : Q(List (Val $χ))) (nt : Q(Neut $χ)) :
   | vt => throwError "expected a normal term, got{Lean.indentExpr vt}"
 
 /-- Evaluate a type closure on an argument. -/
-partial def evalClosTp (vB : Q(Clos $χ)) (vt : Q(Val $χ)) :
+partial def evalClosTp (l : Q(Nat)) (vB : Q(Clos $χ)) (vt : Q(Val $χ)) :
     TypecheckerM ((v : Q(Val $χ)) ×
-      Q(∀ {E Γ A B t l l'}, ClosEqTp E Γ l l' A $vB B → ValEqTm E Γ l $vt t A →
+      Q(∀ {E Γ A B t l'}, ClosEqTp E Γ $l l' A $vB B → ValEqTm E Γ $l $vt t A →
         ValEqTp E Γ l' $v (B.subst t.toSb))) := do
-  let key := (⟨vB⟩, ⟨vt⟩)
+  let key := (⟨l⟩, ⟨vB⟩, ⟨vt⟩)
   if let some (v, pf) := (← get).evalClosTp[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalClosTp := st.evalClosTp.insert key (v, pf) }) do
   match vB with
-  | ~q(.of_expr $env $B) => do
-    let ⟨v, vpost⟩ ← evalTp q($vt :: $env) q($B)
+  | ~q(.of_expr $env $lvls $B) => do
+    let ⟨v, vpost⟩ ← evalTp q($vt :: $env) q($l :: $lvls) q($B)
     return ⟨v, q(by as_aux_lemma =>
       introv vB vt
       simp +zetaDelta only at vB
-      rcases vB with ⟨env, Aeq, B⟩
-      convert ($vpost (env.snoc B.wf_binder (vt.conv_tp Aeq.symm_tp)) B) using 1
+      rcases vB with ⟨env, hlvls, Aeq, B⟩
+      convert ($vpost (env.snoc B.wf_binder (vt.conv_tp Aeq.symm_tp))
+        (by simp [hlvls]) B) using 1
       autosubst
     )⟩
   | ~q(.of_val $env $vB') => do
@@ -496,16 +579,16 @@ partial def evalClosTp (vB : Q(Clos $χ)) (vt : Q(Val $χ)) :
   | vB => throwError "expected a type closure, got{Lean.indentExpr vB}"
 
 /-- Evaluate a type closure on a fresh variable. -/
-partial def forceClosTp (d : Q(Nat)) (vA : Q(Val $χ)) (vB : Q(Clos $χ)) :
-    TypecheckerM ((v : Q(Val $χ)) × Q(∀ {E Γ A B l l'}, $d = Γ.length →
-      ValEqTp E Γ l $vA A →
-      ClosEqTp E Γ l l' A $vB B →
-      ValEqTp E ((A, l) :: Γ) l' $v B)) := do
-  let key := (⟨d⟩, ⟨vA⟩, ⟨vB⟩)
+partial def forceClosTp (d : Q(Nat)) (l : Q(Nat)) (vA : Q(Val $χ)) (vB : Q(Clos $χ)) :
+    TypecheckerM ((v : Q(Val $χ)) × Q(∀ {E Γ A B l'}, $d = Γ.length →
+      ValEqTp E Γ $l $vA A →
+      ClosEqTp E Γ $l l' A $vB B →
+      ValEqTp E ((A, $l) :: Γ) l' $v B)) := do
+  let key := (⟨d⟩, ⟨l⟩, ⟨vA⟩, ⟨vB⟩)
   if let some (v, pf) := (← get).forceClosTp[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with forceClosTp := st.forceClosTp.insert key (v, pf) }) do
-  let ⟨v, vpost⟩ ← evalClosTp q($vB) q(.neut (.bvar $d) $vA)
+  let ⟨v, vpost⟩ ← evalClosTp q($l) q($vB) q(.neut (.bvar $d) $vA)
   return ⟨v, q(by as_aux_lemma =>
     introv deq vA vB
     replace vB := vB.wk vA.wf_tp
@@ -518,29 +601,29 @@ partial def forceClosTp (d : Q(Nat)) (vA : Q(Val $χ)) (vB : Q(Clos $χ)) :
   )⟩
 
 /-- Evaluate a type closure on two arguments. -/
-partial def evalClos₂Tp (vC : Q(Clos $χ)) (vt vu : Q(Val $χ)) :
+partial def evalClos₂Tp (l l' : Q(Nat)) (vC : Q(Clos $χ)) (vt vu : Q(Val $χ)) :
     TypecheckerM ((v : Q(Val $χ)) ×
-      Q(∀ {E Γ A B C t u l l' l''}, Clos₂EqTp E Γ A l B l' l'' $vC C →
-        ValEqTm E Γ l $vt t A →
-        ValEqTm E Γ l' $vu u (B.subst t.toSb) →
+      Q(∀ {E Γ A B C t u l''}, Clos₂EqTp E Γ A $l B $l' l'' $vC C →
+        ValEqTm E Γ $l $vt t A →
+        ValEqTm E Γ $l' $vu u (B.subst t.toSb) →
         ValEqTp E Γ l'' $v (C.subst (.snoc t.toSb u)))) := do
-  let key := (⟨vC⟩, ⟨vt⟩, ⟨vu⟩)
+  let key := (⟨l⟩, ⟨l'⟩, ⟨vC⟩, ⟨vt⟩, ⟨vu⟩)
   if let some (v, pf) := (← get).evalClos₂Tp[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalClos₂Tp := st.evalClos₂Tp.insert key (v, pf) }) do
   match vC with
-  | ~q(.of_expr $env $C) => do
-    let ⟨v, vpost⟩ ← evalTp q($vu :: $vt :: $env) q($C)
+  | ~q(.of_expr $env $lvls $C) => do
+    let ⟨v, vpost⟩ ← evalTp q($vu :: $vt :: $env) q($l' :: $l :: $lvls) q($C)
     return ⟨v, q(by as_aux_lemma =>
       introv vC vt vu
       simp +zetaDelta only at vC
-      rcases vC with ⟨env, Aeq, Beq, C⟩
+      rcases vC with ⟨env, hlvls, Aeq, Beq, C⟩
       have B := C.wf_binder
       have A := B.wf_binder
       have Bteq := Beq.subst <| WfSb.toSb vt.wf_tm
       have := env.snoc A (vt.conv_tp Aeq.symm_tp)
         |>.snoc B (vu.conv_tp <| autosubst% Bteq.symm_tp)
-      exact autosubst% $vpost this C
+      exact autosubst% $vpost this (by simp [hlvls]) C
     )⟩
   | ~q(.of_val $env $vC') => do
     let ⟨v, vpost⟩ ← evalValTp q($vu :: $vt :: $env) q($vC')
@@ -557,17 +640,18 @@ partial def evalClos₂Tp (vC : Q(Clos $χ)) (vt vu : Q(Val $χ)) :
     )⟩
   | vB => throwError "expected a type closure₂, got{Lean.indentExpr vC}"
 
-partial def forceClos₂Tp (d : Q(Nat)) (vA vB : Q(Val $χ)) (vC : Q(Clos $χ)) :
-    TypecheckerM ((v : Q(Val $χ)) × Q(∀ {E Γ A B C l l' l''}, $d = Γ.length →
-      ValEqTp E Γ l $vA A →
-      ValEqTp E ((A, l) :: Γ) l' $vB B →
-      Clos₂EqTp E Γ A l B l' l'' $vC C →
-      ValEqTp E ((B, l') :: (A, l) :: Γ) l'' $v C)) := do
-  let key := (⟨d⟩, ⟨vA⟩, ⟨vB⟩, ⟨vC⟩)
+partial def forceClos₂Tp (d l l' : Q(Nat)) (vA vB : Q(Val $χ)) (vC : Q(Clos $χ)) :
+    TypecheckerM ((v : Q(Val $χ)) × Q(∀ {E Γ A B C l''}, $d = Γ.length →
+      ValEqTp E Γ $l $vA A →
+      ValEqTp E ((A, $l) :: Γ) $l' $vB B →
+      Clos₂EqTp E Γ A $l B $l' l'' $vC C →
+      ValEqTp E ((B, $l') :: (A, $l) :: Γ) l'' $v C)) := do
+  let key := (⟨d⟩, ⟨l⟩, ⟨l'⟩, ⟨vA⟩, ⟨vB⟩, ⟨vC⟩)
   if let some (v, pf) := (← get).forceClos₂Tp[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with forceClos₂Tp := st.forceClos₂Tp.insert key (v, pf) }) do
-  let ⟨v, vpost⟩ ← evalClos₂Tp q($vC) q(.neut (.bvar $d) $vA) q(.neut (.bvar ($d + 1)) $vB)
+  let ⟨v, vpost⟩ ← evalClos₂Tp q($l) q($l') q($vC)
+    q(.neut (.bvar $d) $vA) q(.neut (.bvar ($d + 1)) $vB)
   return ⟨v, q(by as_aux_lemma =>
     introv deq vA vB vC
     replace vC := vC.wk vA.wf_tp |>.wk vB.wf_tp
@@ -581,24 +665,25 @@ partial def forceClos₂Tp (d : Q(Nat)) (vA vB : Q(Val $χ)) (vC : Q(Clos $χ)) 
   )⟩
 
 /-- Evaluate a term closure on an argument. -/
-partial def evalClosTm (vb : Q(Clos $χ)) (vt : Q(Val $χ)) :
+partial def evalClosTm (l : Q(Nat)) (vb : Q(Clos $χ)) (vt : Q(Val $χ)) :
     TypecheckerM ((v : Q(Val $χ)) ×
-      Q(∀ {E Γ A B b t l l'}, ClosEqTm E Γ l l' A B $vb b → ValEqTm E Γ l $vt t A →
+      Q(∀ {E Γ A B b t l'}, ClosEqTm E Γ $l l' A B $vb b → ValEqTm E Γ $l $vt t A →
         ValEqTm E Γ l' $v (b.subst t.toSb) (B.subst t.toSb))) := do
-  let key := (⟨vb⟩, ⟨vt⟩)
+  let key := (⟨l⟩, ⟨vb⟩, ⟨vt⟩)
   if let some (v, pf) := (← get).evalClosTm[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalClosTm := st.evalClosTm.insert key (v, pf) }) do
   match vb with
-  | ~q(.of_expr $env $b) => do
-    let ⟨v, vpost⟩ ← evalTm q($vt :: $env) q($b)
+  | ~q(.of_expr $env $lvls $b) => do
+    let ⟨v, vpost⟩ ← evalTm q($vt :: $env) q($l :: $lvls) q($b)
     return ⟨v, q(by as_aux_lemma =>
       introv vb vt
       simp +zetaDelta only at vb
-      rcases vb with ⟨env, Aeq, Beq, b⟩
+      rcases vb with ⟨env, hlvls, Aeq, Beq, b⟩
       have := env.snoc b.wf_binder (vt.conv_tp Aeq.symm_tp)
       have Beq := Beq.subst <| WfSb.toSb vt.wf_tm
-      convert ($vpost this b |>.conv_tp (by convert Beq using 1; autosubst)) using 1
+      convert ($vpost this (by simp [hlvls]) b
+        |>.conv_tp (by convert Beq using 1; autosubst)) using 1
       autosubst
     )⟩
   | ~q(.of_val $env $vb') => do
@@ -615,15 +700,15 @@ partial def evalClosTm (vb : Q(Clos $χ)) (vt : Q(Val $χ)) :
   | vB => throwError "expected a type closure, got{Lean.indentExpr vB}"
 
 /-- Evaluate a term closure on a fresh variable. -/
-partial def forceClosTm (d : Q(Nat)) (vA : Q(Val $χ)) (vb : Q(Clos $χ)) :
-    TypecheckerM ((v : Q(Val $χ)) × Q(∀ {E Γ A B b l l'}, $d = Γ.length →
-        ValEqTp E Γ l $vA A → ClosEqTm E Γ l l' A B $vb b →
-        ValEqTm E ((A, l) :: Γ) l' $v b B)) := do
-  let key := (⟨d⟩, ⟨vA⟩, ⟨vb⟩)
+partial def forceClosTm (d l : Q(Nat)) (vA : Q(Val $χ)) (vb : Q(Clos $χ)) :
+    TypecheckerM ((v : Q(Val $χ)) × Q(∀ {E Γ A B b l'}, $d = Γ.length →
+        ValEqTp E Γ $l $vA A → ClosEqTm E Γ $l l' A B $vb b →
+        ValEqTm E ((A, $l) :: Γ) l' $v b B)) := do
+  let key := (⟨d⟩, ⟨l⟩, ⟨vA⟩, ⟨vb⟩)
   if let some (v, pf) := (← get).forceClosTm[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with forceClosTm := st.forceClosTm.insert key (v, pf) }) do
-  let ⟨v, vpost⟩ ← evalClosTm q($vb) q(.neut (.bvar $d) $vA)
+  let ⟨v, vpost⟩ ← evalClosTm q($l) q($vb) q(.neut (.bvar $d) $vA)
   return ⟨v, q(by as_aux_lemma =>
     introv deq vA vb
     replace vb := vb.wk vA.wf_tp
@@ -662,21 +747,30 @@ partial def evalEl (va : Q(Val $χ)) : TypecheckerM ((v : Q(Val $χ)) ×
   | va => throwError "expected a normal form at type Univ, got{Lean.indentExpr va}"
 
 partial def evalApp (vf va : Q(Val $χ)) : TypecheckerM ((v : Q(Val $χ)) ×
-    Q(∀ {E Δ A B f a l l'}, ValEqTm E Δ (max l l') $vf f (.pi l l' A B) →
+    Q(∀ {E Δ A B f a l l'},
+      (E ∣ (A, l) :: Δ ⊢[l'] B) →
+      ValEqTm E Δ (max l l') $vf f (.pi A B) →
       ValEqTm E Δ l $va a A →
-      ValEqTm E Δ l' $v (.app l l' B f a) (B.subst a.toSb))) := do
+      ValEqTm E Δ l' $v (.app B f a) (B.subst a.toSb))) := do
   let key := (⟨vf⟩, ⟨va⟩)
   if let some (v, pf) := (← get).evalApp[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalApp := st.evalApp.insert key (v, pf) }) do
   match vf with
   | ~q(.lam $k $k' _ $vb) => do
-    let ⟨v, vpost⟩ ← evalClosTm q($vb) q($va)
+    let ⟨v, vpost⟩ ← evalClosTm q($k) q($vb) q($va)
     return ⟨v, q(by as_aux_lemma =>
-      introv vf va
+      introv hB vf va
       have ⟨_, _, _, _, _, vb, eqt, eq⟩ := vf.inv_lam
-      have ⟨_, _, _, Aeq, Beq⟩ := eq.inv_pi
-      subst_vars
+      have ⟨l₁, l₂, _, Aeq, Beq⟩ := eq.inv_pi
+      have hl₁ : l₁ = $k := Aeq.wf_right.uniq_lvl vb.wf_tm.wf_binder
+      subst l₁
+      have hl₂ : l₂ = $k' := (Beq.wf_right.conv_binder Aeq).uniq_lvl vb.wf_tm.wf_tp
+      subst l₂
+      have hl₁' : l = $k := hB.wf_binder.uniq_lvl Aeq.wf_left
+      subst l
+      have hl₂' : l' = $k' := hB.uniq_lvl Beq.wf_left
+      subst l'
       have := $vpost vb (va.conv_tp Aeq) |>.conv_tp (Beq.subst <| WfSb.toSb va.wf_tm).symm_tp
       apply this.conv_tm
       have b := vb.wf_tm |>.conv_binder Aeq.symm_tp |>.conv Beq.symm_tp
@@ -686,105 +780,171 @@ partial def evalApp (vf va : Q(Val $χ)) : TypecheckerM ((v : Q(Val $χ)) ×
       apply EqTm.symm_tm; gcongr
     )⟩
   | ~q(.neut $n (.pi $k $k' $vA $vB)) => do
-    let ⟨vBa, vBpost⟩ ← evalClosTp q($vB) q($va)
+    let ⟨vBa, vBpost⟩ ← evalClosTp q($k) q($vB) q($va)
     return ⟨q(.neut (.app $k $k' $vA $n $va) $vBa), q(by as_aux_lemma =>
-      introv vf va
+      introv hB vf va
       have ⟨P, n⟩ := vf.inv_neut
       have ⟨_, _, _, vA, vB, eq⟩ := P.inv_pi
-      have ⟨_, _, _, Aeq, Beq⟩ := eq.inv_pi
-      subst_vars
+      have ⟨l₁, l₂, _, Aeq, Beq⟩ := eq.inv_pi
+      have hl₁ : l₁ = $k := Aeq.wf_right.uniq_lvl vA.wf_tp
+      subst l₁
+      have hl₂ : l₂ = $k' := (Beq.wf_right.conv_binder Aeq).uniq_lvl vB.wf_tp
+      subst l₂
+      have hl₁' : l = $k := va.wf_tm.wf_tp.uniq_lvl Aeq.wf_left
+      subst l
+      have hl₂' : l' = $k' := hB.uniq_lvl Beq.wf_left
+      subst l'
       have := $vBpost vB (va.conv_tp Aeq) |>.conv_tp (Beq.subst <| WfSb.toSb va.wf_tm).symm_tp
       apply ValEqTm.neut_tm this
-      apply NeutEqTm.app (vA.conv_tp Aeq.symm_tp) n va
+      apply NeutEqTm.app hB (vA.conv_tp Aeq.symm_tp) n va
     )⟩
   | vf => throwError "expected a normal form at type Π, got{Lean.indentExpr vf}"
 
 partial def evalFst (vp : Q(Val $χ)) : TypecheckerM ((v : Q(Val $χ)) ×
-    Q(∀ {E Δ A B p l l'}, ValEqTm E Δ (max l l') $vp p (.sigma l l' A B) →
-      ValEqTm E Δ l $v (.fst l l' A B p) A)) := do
+    Q(∀ {E Δ A B p l l'},
+      (E ∣ (A, l) :: Δ ⊢[l'] B) →
+      ValEqTm E Δ (max l l') $vp p (.sigma A B) →
+      ValEqTm E Δ l $v (.fst A B p) A)) := do
   let key := (⟨vp⟩)
   if let some (v, pf) := (← get).evalFst[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalFst := st.evalFst.insert key (v, pf) }) do
   match vp with
-  | ~q(.pair _ _ $v _) =>
+  | ~q(.pair $k $k' $v _) =>
     return ⟨v, q(by as_aux_lemma =>
-      introv vp
+      introv hB vp
       have ⟨_, A', B', f, s, v, _, eqt, eq⟩ := vp.inv_pair
-      obtain ⟨_, rfl, rfl, Aeq, Beq⟩ := eq.inv_sigma
-      have : E ∣ Δ ⊢[l] f ≡ Expr.fst l l' A B p : A := by
-        have ⟨_, A'', t, u, eq'⟩ := eqt.wf_right.inv_pair
-        have ⟨_, _, _, Aeq', Beq'⟩ := eq'.inv_sigma
+      obtain ⟨l₁, l₂, _, Aeq, Beq⟩ := eq.inv_sigma
+      have hl₁ : l₁ = $k := Aeq.wf_right.uniq_lvl v.wf_tm.wf_tp
+      subst l₁
+      have hl₁' : l = $k := hB.wf_binder.uniq_lvl Aeq.wf_left
+      subst l
+      have hl₂' : l' = l₂ := hB.uniq_lvl Beq.wf_left
+      subst l'
+      have : E ∣ Δ ⊢[$k] f ≡ Expr.fst A B p : A := by
+        have ⟨m₁, m₂, _, A'', t, u, eq'⟩ := eqt.wf_right.inv_pair
+        have ⟨m₁', m₂', _, Aeq', Beq'⟩ := eq'.inv_sigma
+        have hm₁ : m₁' = $k := Aeq'.wf_left.uniq_lvl Aeq.wf_left
+        subst m₁'
+        have hm₁' : m₁ = $k := t.wf_tp.uniq_lvl Aeq'.wf_right
+        subst m₁
+        have hm₂ : m₂' = l₂ := Beq'.wf_left.uniq_lvl Beq.wf_left
+        subst m₂'
+        have hl₂_eq : $k' = l₂ :=
+          (((Beq.wf_right.conv_binder Aeq).subst (WfSb.toSb v.wf_tm)).uniq_lvl
+            ‹ValEqTm E Δ $k' _ s _›.wf_tm.wf_tp).symm
+        subst l₂
+        have hm₂' : m₂ = $k' :=
+          ((Beq'.wf_right.conv_binder Aeq'
+            |>.subst (WfSb.toSb t)).uniq_lvl u.wf_tp).symm
+        subst m₂
         replace t := t.conv Aeq'.symm_tp
         replace u := u.conv <| Beq'.symm_tp.subst (WfSb.toSb t)
         apply EqTm.fst_pair Beq.wf_left t u |>.symm_tm.trans_tm
         gcongr
         apply EqTm.trans_tm _ eqt.symm_tm
-        gcongr <;> assumption
+        gcongr
       apply v.conv_nf (this.conv_eq Aeq) Aeq.symm_tp
     )⟩
   | ~q(.neut $n (.sigma $k $k' $vA $vB)) =>
     return ⟨q(.neut (.fst $k $k' $n) $vA), q(by as_aux_lemma =>
-      introv vp
+      introv hB vp
       have ⟨S, p⟩ := vp.inv_neut
       have ⟨_, _, _, vA, vB, eq⟩ := S.inv_sigma
-      obtain ⟨_, rfl, rfl, Aeq, _⟩ := eq.inv_sigma
-      apply ValEqTm.neut_tm (vA.conv_tp Aeq.symm_tp) (NeutEqTm.fst p)
+      obtain ⟨l₁, l₂, _, Aeq, Beq⟩ := eq.inv_sigma
+      have hl₁ : l₁ = $k := Aeq.wf_right.uniq_lvl vA.wf_tp
+      subst l₁
+      have hl₂ : l₂ = $k' := (Beq.wf_right.conv_binder Aeq).uniq_lvl vB.wf_tp
+      subst l₂
+      have hl₁' : l = $k := hB.wf_binder.uniq_lvl Aeq.wf_left
+      subst l
+      have hl₂' : l' = $k' := hB.uniq_lvl Beq.wf_left
+      subst l'
+      apply ValEqTm.neut_tm (vA.conv_tp Aeq.symm_tp) (NeutEqTm.fst hB p)
     )⟩
   | vp => throwError "expected a normal form at type Σ, got{Lean.indentExpr vp}"
 
 partial def evalSnd (vp : Q(Val $χ)) : TypecheckerM ((v : Q(Val $χ)) ×
-    Q(∀ {E Δ A B p l l'}, ValEqTm E Δ (max l l') $vp p (.sigma l l' A B) →
-      ValEqTm E Δ l' $v (.snd l l' A B p) (B.subst (Expr.fst l l' A B p).toSb))) := do
+    Q(∀ {E Δ A B p l l'},
+      (E ∣ (A, l) :: Δ ⊢[l'] B) →
+      ValEqTm E Δ (max l l') $vp p (.sigma A B) →
+      ValEqTm E Δ l' $v (.snd A B p) (B.subst (Expr.fst A B p).toSb))) := do
   let key := (⟨vp⟩)
   if let some (v, pf) := (← get).evalSnd[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
     modify fun st => { st with evalSnd := st.evalSnd.insert key (v, pf) }) do
   match vp with
-  | ~q(.pair _ _ _ $w) =>
+  | ~q(.pair $k $k' _ $w) =>
     return ⟨w, q(by as_aux_lemma =>
-      introv vp
-      have ⟨_, A', B', f, s, _, w, eqt, eq⟩ := vp.inv_pair
-      obtain ⟨_, rfl, rfl, Aeq, Beq⟩ := eq.inv_sigma
-      have ⟨_, A'', t, u, eq'⟩ := eqt.wf_right.inv_pair
-      have ⟨_, _, _, Aeq', Beq'⟩ := eq'.inv_sigma
+      introv hB vp
+      have ⟨_, A', B', f, s, hf', w, eqt, eq⟩ := vp.inv_pair
+      obtain ⟨l₁, l₂, _, Aeq, Beq⟩ := eq.inv_sigma
+      have hl₁ : l₁ = $k := Aeq.wf_right.uniq_lvl hf'.wf_tm.wf_tp
+      subst l₁
+      have hl₁' : l = $k := hB.wf_binder.uniq_lvl Aeq.wf_left
+      subst l
+      have hl₂' : l' = l₂ := hB.uniq_lvl Beq.wf_left
+      subst l'
+      have ⟨m₁, m₂, _, A'', t, u, eq'⟩ := eqt.wf_right.inv_pair
+      have ⟨m₁', m₂', _, Aeq', Beq'⟩ := eq'.inv_sigma
+      have hm₁ : m₁' = $k := Aeq'.wf_left.uniq_lvl Aeq.wf_left
+      subst m₁'
+      have hm₁' : m₁ = $k := t.wf_tp.uniq_lvl Aeq'.wf_right
+      subst m₁
+      have hm₂ : m₂' = l₂ := Beq'.wf_left.uniq_lvl Beq.wf_left
+      subst m₂'
+      have hl₂_eq : $k' = l₂ :=
+        (((Beq.wf_right.conv_binder Aeq).subst (WfSb.toSb hf'.wf_tm)).uniq_lvl w.wf_tm.wf_tp).symm
+      subst l₂
+      have hm₂' : m₂ = $k' :=
+        ((Beq'.wf_right.conv_binder Aeq'
+          |>.subst (WfSb.toSb t)).uniq_lvl u.wf_tp).symm
+      subst m₂
       replace t := t.conv Aeq'.symm_tp
       replace u := u.conv <| Beq'.symm_tp.subst (WfSb.toSb t)
-      have feq : E ∣ Δ ⊢[l] f ≡ Expr.fst l l' A B p : A := by
+      have feq : E ∣ Δ ⊢[$k] f ≡ Expr.fst A B p : A := by
         apply EqTm.fst_pair Beq.wf_left t u |>.symm_tm.trans_tm
         gcongr
         apply EqTm.trans_tm _ eqt.symm_tm
-        gcongr <;> assumption
+        gcongr
       replace w := w.conv_tp <| Beq.symm_tp.subst_eq (EqSb.toSb feq)
       apply w.conv_tm
       apply EqTm.snd_pair Beq.wf_left t u |>.symm_tm.conv_eq
         (Beq'.wf_left.subst_eq (EqSb.toSb feq)) |>.trans_tm _
-      apply EqTm.symm_tm; gcongr
+      apply EqTm.symm_tm
+      apply EqTm.cong_snd (.refl_tp Aeq.wf_left) (.refl_tp Beq.wf_left)
       apply eqt.trans_tm
-      apply EqTm.symm_tm; gcongr <;> assumption
+      apply EqTm.symm_tm; gcongr
     )⟩
   | ~q(.neut $n (.sigma $k $k' $vA $vB)) => do
     let ⟨vf, vfpost⟩ ← evalFst q($vp)
-    let ⟨vBfst, vBpost⟩ ← evalClosTp q($vB) q($vf)
+    let ⟨vBfst, vBpost⟩ ← evalClosTp q($k) q($vB) q($vf)
     return ⟨q(.neut (.snd $k $k' $n) $vBfst), q(by as_aux_lemma =>
-      introv vp
+      introv hB vp
       have ⟨S, p⟩ := vp.inv_neut
       have ⟨_, _, _, vA, vB, eq⟩ := S.inv_sigma
-      have ⟨_, _, _, Aeq, Beq⟩ := eq.inv_sigma
-      subst_vars
+      have ⟨l₁, l₂, _, Aeq, Beq⟩ := eq.inv_sigma
+      have hl₁ : l₁ = $k := Aeq.wf_right.uniq_lvl vA.wf_tp
+      subst l₁
+      have hl₂ : l₂ = $k' := (Beq.wf_right.conv_binder Aeq).uniq_lvl vB.wf_tp
+      subst l₂
+      have hl₁' : l = $k := hB.wf_binder.uniq_lvl Aeq.wf_left
+      subst l
+      have hl₂' : l' = $k' := hB.uniq_lvl Beq.wf_left
+      subst l'
       apply ValEqTm.neut_tm
-      . have vf := $vfpost vp
+      . have vf := $vfpost hB vp
         exact $vBpost vB (vf.conv_tp Aeq) |>.conv_tp (Beq.subst <| WfSb.toSb vf.wf_tm).symm_tp
-      . apply NeutEqTm.snd p
+      . apply NeutEqTm.snd hB p
     )⟩
   | vp => throwError "expected a normal form at type Σ, got{Lean.indentExpr vp}"
 
 partial def evalIdRec (l' : Q(Nat)) (cM : Q(Clos $χ)) (vr vh : Q(Val $χ)) :
     TypecheckerM ((v : Q(Val $χ)) × Q(∀ {E Δ A M t r u h l},
-      Clos₂EqTp E Δ A l (.Id l (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0)) l $l' $cM M →
-      ValEqTm E Δ $l' $vr r (M.subst (.snoc t.toSb <| .refl l t)) →
-      ValEqTm E Δ l $vh h (.Id l A t u) →
-      ValEqTm E Δ $l' $v (.idRec l $l' t M r u h) (M.subst (.snoc u.toSb h)))) := do
+      Clos₂EqTp E Δ A l (.Id (A.subst Expr.wk) (t.subst Expr.wk) (.bvar 0)) l $l' $cM M →
+      ValEqTm E Δ $l' $vr r (M.subst (.snoc t.toSb <| .refl t)) →
+      ValEqTm E Δ l $vh h (.Id A t u) →
+      ValEqTm E Δ $l' $v (.idRec t M r u h) (M.subst (.snoc u.toSb h)))) := do
   let key := (⟨l'⟩, ⟨cM⟩, ⟨vr⟩, ⟨vh⟩)
   if let some (v, pf) := (← get).evalIdRec[key]? then return ⟨v, pf⟩
   eventually (fun ⟨v, pf⟩ =>
@@ -795,7 +955,7 @@ partial def evalIdRec (l' : Q(Nat)) (cM : Q(Clos $χ)) (vr vh : Q(Val $χ)) :
       introv cM vr vh
       have M := cM.wf_tp
       have ⟨_, _, _, va, eqt, eq⟩ := vh.inv_refl
-      have ⟨_, _, _, tw, uw⟩ := eq.inv_Id
+      have ⟨Aeq, tw, uw⟩ := eq.inv_Id
       subst_vars
       have tu := tw.trans_tm uw.symm_tm
       have t := tu.wf_left
@@ -810,12 +970,12 @@ partial def evalIdRec (l' : Q(Nat)) (cM : Q(Clos $χ)) (vr vh : Q(Val $χ)) :
       . apply M.subst_eq <| EqSb.snoc (EqSb.toSb tu) (.Id_bvar t) (autosubst% ?eq)
     )⟩
   | ~q(.neut $nh (.Id $l $vA $va $vb)) => do
-    let ⟨vT, vTpost⟩ ← evalClos₂Tp q($cM) q($vb) q($vh)
+    let ⟨vT, vTpost⟩ ← evalClos₂Tp q($l) q($l) q($cM) q($vb) q($vh)
     return ⟨q(.neut (.idRec $l $l' $vA $va $cM $vr $nh) $vT), q(by as_aux_lemma =>
       introv cM vr vh
       have ⟨vId, nh⟩ := vh.inv_neut
       have ⟨_, _, _, _, vA, va, vb, eq⟩ := vId.inv_Id
-      have ⟨_, _, _, teq, ueq⟩ := eq.inv_Id
+      have ⟨_, teq, ueq⟩ := eq.inv_Id
       subst_vars
       have wA := vb.wf_tm.uniq_tp ueq.wf_right
       replace vb := vb.conv_nf (ueq.symm_tm.conv_eq wA.symm_tp) wA
@@ -834,10 +994,10 @@ def evalTpId (vΓ : Q(TpEnv $χ)) (T : Q(Expr $χ)) :
         ValEqTp E Γ l $v $T)) := do
   -- TODO: WHNF `toEnv`? I think not; it will need WHNFing later anyway
   -- (WHNF doesn't eval the args). Lean essentially forces us to lazily WHNF.
-  let ⟨vT, vTpost⟩ ← evalTp q(($vΓ).toEnv) q($T)
+  let ⟨vT, vTpost⟩ ← evalTp q(($vΓ).toEnv) q(($vΓ).toLvls) q($T)
   return ⟨vT, q(by as_aux_lemma =>
     introv vΓ T
-    convert ($vTpost vΓ.toEnv_wf T) using 1; autosubst
+    convert ($vTpost vΓ.toEnv_wf vΓ.toLvls_eq T) using 1; autosubst
   )⟩
 
 /-- Evaluate a term in the identity evaluation environment. -/
@@ -845,10 +1005,10 @@ def evalTmId (vΓ : Q(TpEnv $χ)) (t : Q(Expr $χ)) :
     TypecheckerM ((v : Q(Val $χ)) ×
       Q(∀ {E Γ A l}, TpEnvEqCtx E $vΓ Γ → (E ∣ Γ ⊢[l] ($t) : A) →
         ValEqTm E Γ l $v $t A)) := do
-  let ⟨vt, vtpost⟩ ← evalTm q(($vΓ).toEnv) q($t)
+  let ⟨vt, vtpost⟩ ← evalTm q(($vΓ).toEnv) q(($vΓ).toLvls) q($t)
   return ⟨vt, q(by as_aux_lemma =>
     introv vΓ t
-    convert ($vtpost vΓ.toEnv_wf t) using 1 <;> autosubst
+    convert ($vtpost vΓ.toEnv_wf vΓ.toLvls_eq t) using 1 <;> autosubst
   )⟩
 
 end SynthLean

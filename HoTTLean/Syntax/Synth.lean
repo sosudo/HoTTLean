@@ -39,32 +39,48 @@ without using any of the level annotations.
 Furthermore, the correctness proof `eq_synthLvl` needs zero metatheory.
 Does this imply we could omit level annotations from the syntax?
 In the interpretation function, we'd invoke `synthLvl.go` on `ExtSeq`.  -/
-noncomputable def synthLvl (Γ : Ctx χ) (e : Expr χ) : Nat :=
+def synthLvl (Γ : Ctx χ) (e : Expr χ) : Nat :=
   go (Γ.map (·.2)) e
 where
   go (Γ : List Nat) : Expr χ → Nat
   | .ax _ A => go Γ A
   | .bvar i => Γ[i]? |>.getD default
-  | .pi _ _ A B | .sigma _ _ A B =>
+  | .pi A B | .sigma A B =>
     let l := go Γ A
     max l (go (l :: Γ) B)
-  | .Id _ A _ _ => go Γ A
-  | .lam _ _ A b =>
+  | .Id A _ _ => go Γ A
+  | .lam A b =>
     let l := go Γ A
     max l (go (l :: Γ) b)
-  | .app _ _ B _ a =>
+  | .app B _ a =>
     let l := go Γ a
     go (l :: Γ) B
-  | .pair _ _ _ t u => max (go Γ t) (go Γ u)
-  | .fst _ _ A .. => go Γ A
-  | .snd _ _ A B _ =>
+  | .pair _ t u => max (go Γ t) (go Γ u)
+  | .fst A .. => go Γ A
+  | .snd A B _ =>
     let l := go Γ A
     go (l :: Γ) B
-  | .refl _ t => go Γ t
-  | .idRec _ _ _ _ r .. => go Γ r
+  | .refl t => go Γ t
+  | .idRec _ _ r .. => go Γ r
   | .univ l => l + 1
   | .el a => go Γ a - 1
   | .code A => go Γ A + 1
+
+theorem synthLvl_go_eq_of_isClosed (e : Expr χ) (k : Nat) (h : e.isClosed k)
+    (l₁ l₂ : List Nat) (heq : ∀ i < k, l₁[i]? = l₂[i]?) :
+    synthLvl.go l₁ e = synthLvl.go l₂ e := by
+  induction e generalizing k l₁ l₂
+  case bvar i =>
+    simp only [Expr.isClosed, decide_eq_true_eq] at h
+    simp [synthLvl.go, heq i h]
+  all_goals
+    simp only [Expr.isClosed, Bool.and_eq_true] at h
+    simp only [synthLvl.go]
+    try grind [List.getElem?_cons_zero, List.getElem?_cons_succ]
+
+theorem synthLvl_go_of_isClosed (e : Expr χ) (h : e.isClosed) (lvls : List Nat) :
+    synthLvl.go lvls e = synthLvl [] e :=
+  synthLvl_go_eq_of_isClosed e 0 h lvls [] (by intro _ hi; omega)
 
 theorem eq_synthLvl :
     (∀ {Γ l A}, E ∣ Γ ⊢[l] A → l = synthLvl Γ A) ∧
@@ -101,13 +117,13 @@ noncomputable def synthTp (Γ : Ctx χ) : Expr χ → Expr χ
   | .ax _ A => A
   | .bvar 0 => Γ[0]? |>.getD default |>.1.subst Expr.wk
   | .bvar (i+1) => synthTp (Γ.drop 1) (.bvar i) |>.subst Expr.wk
-  | .lam l l' A b => .pi l l' A (synthTp ((A, l) :: Γ) b)
-  | .app _ _ B _ a => B.subst a.toSb
-  | .pair l l' B t _ => .sigma l l' (synthTp Γ t) B
-  | .fst _ _ A _ _ => A
-  | .snd l l' A B p => B.subst (Expr.fst l l' A B p).toSb
-  | .refl l t => .Id l (synthTp Γ t) t t
-  | .idRec _ _ _ M _ u h => M.subst (.snoc u.toSb h)
+  | .lam A b => .pi A (synthTp ((A, synthLvl Γ A) :: Γ) b)
+  | .app B _ a => B.subst a.toSb
+  | .pair B t _ => .sigma (synthTp Γ t) B
+  | .fst A _ _ => A
+  | .snd A B p => B.subst (Expr.fst A B p).toSb
+  | .refl t => .Id (synthTp Γ t) t t
+  | .idRec _ M _ u h => M.subst (.snoc u.toSb h)
   | .code A => .univ (synthLvl Γ A)
   | _ => default
 
@@ -126,7 +142,7 @@ theorem WfTm.tp_eq_synthTp : ∀ {Γ l A t}, E ∣ Γ ⊢[l] t : A → E ∣ Γ 
     . rename_i ih
       simp only [synthTp, List.drop_succ_cons, List.drop_zero]
       exact ih Γ.inv_snoc.wf_ctx |>.subst (WfSb.wk Γ.inv_snoc)
-  case lam' => grind [EqTp.cong_pi]
+  case lam' => grind [EqTp.cong_pi, WfTp.lvl_eq_synthLvl]
   case app' => grind [WfTp.subst, WfSb.toSb]
   case pair' => grind [EqTp.cong_sigma]
   case fst' => grind

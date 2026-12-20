@@ -92,7 +92,7 @@ In some NbE implementations, this would be a meta-level closure `Expr → Expr`;
 the present variant is a defunctionalization due to Abel. -/
 inductive Clos where
   | of_val (env : List Val) (v : Val)
-  | of_expr (env : List Val) (t : Expr χ)
+  | of_expr (env : List Val) (lvls : List Nat) (t : Expr χ)
   deriving Inhabited
 end
 
@@ -105,16 +105,16 @@ inductive ValEqTp : Ctx χ → Nat → Val χ → Expr χ → Prop
   | pi {Γ vA A vB B l l'} :
     ValEqTp Γ l vA A →
     ClosEqTp Γ l l' A vB B →
-    ValEqTp Γ (max l l') (.pi l l' vA vB) (.pi l l' A B)
+    ValEqTp Γ (max l l') (.pi l l' vA vB) (.pi A B)
   | sigma {Γ vA A vB B l l'} :
     ValEqTp Γ l vA A →
     ClosEqTp Γ l l' A vB B →
-    ValEqTp Γ (max l l') (.sigma l l' vA vB) (.sigma l l' A B)
+    ValEqTp Γ (max l l') (.sigma l l' vA vB) (.sigma A B)
   | Id {Γ A vA vt t vu u l} :
     ValEqTp Γ l vA A →
     ValEqTm Γ l vt t A →
     ValEqTm Γ l vu u A →
-    ValEqTp Γ l (.Id l vA vt vu) (.Id l A t u)
+    ValEqTp Γ l (.Id l vA vt vu) (.Id A t u)
   | univ {Γ l} :
     WfCtx E Γ →
     l < univMax →
@@ -133,15 +133,15 @@ inductive ValEqTm : Ctx χ → Nat → Val χ → Expr χ → Expr χ → Prop
   | lam {Γ A B vA vb b l l'} :
     ValEqTp Γ l vA A →
     ClosEqTm Γ l l' A B vb b →
-    ValEqTm Γ (max l l') (.lam l l' vA vb) (.lam l l' A b) (.pi l l' A B)
+    ValEqTm Γ (max l l') (.lam l l' vA vb) (.lam A b) (.pi A B)
   | pair {Γ A B vt t vu u l l'} :
     E ∣ (A, l) :: Γ ⊢[l'] B →
     ValEqTm Γ l vt t A →
     ValEqTm Γ l' vu u (B.subst t.toSb) →
-    ValEqTm Γ (max l l') (.pair l l' vt vu) (.pair l l' B t u) (.sigma l l' A B)
+    ValEqTm Γ (max l l') (.pair l l' vt vu) (.pair B t u) (.sigma A B)
   | refl {Γ A vt t l} :
     ValEqTm Γ l vt t A →
-    ValEqTm Γ l (.refl l vt) (.refl l t) (.Id l A t t)
+    ValEqTm Γ l (.refl l vt) (.refl t) (.Id A t t)
   | code {Γ vA A l} :
     l < univMax →
     ValEqTp Γ l vA A →
@@ -167,23 +167,26 @@ inductive NeutEqTm : Ctx χ → Nat → Neut χ → Expr χ → Expr χ → Prop
     Lookup Γ i A l →
     NeutEqTm Γ l (.bvar (Γ.length - i - 1)) (.bvar i) A
   | app {Γ vA A B vf f va a l l'} :
+    E ∣ (A, l) :: Γ ⊢[l'] B →
     ValEqTp Γ l vA A →
-    NeutEqTm Γ (max l l') vf f (.pi l l' A B) →
+    NeutEqTm Γ (max l l') vf f (.pi A B) →
     ValEqTm Γ l va a A →
-    NeutEqTm Γ l' (.app l l' vA vf va) (.app l l' B f a) (B.subst a.toSb)
+    NeutEqTm Γ l' (.app l l' vA vf va) (.app B f a) (B.subst a.toSb)
   | fst {Γ A B vp p l l'} :
-    NeutEqTm Γ (max l l') vp p (.sigma l l' A B) →
-    NeutEqTm Γ l (.fst l l' vp) (.fst l l' A B p) A
+    E ∣ (A, l) :: Γ ⊢[l'] B →
+    NeutEqTm Γ (max l l') vp p (.sigma A B) →
+    NeutEqTm Γ l (.fst l l' vp) (.fst A B p) A
   | snd {Γ A B vp p l l'} :
-    NeutEqTm Γ (max l l') vp p (.sigma l l' A B) →
-    NeutEqTm Γ l' (.snd l l' vp) (.snd l l' A B p) (B.subst (Expr.fst l l' A B p).toSb)
+    E ∣ (A, l) :: Γ ⊢[l'] B →
+    NeutEqTm Γ (max l l') vp p (.sigma A B) →
+    NeutEqTm Γ l' (.snd l l' vp) (.snd A B p) (B.subst (Expr.fst A B p).toSb)
   | idRec {Γ vA A cM M va a vr r b nh h l l'} :
     ValEqTp Γ l vA A →
     ValEqTm Γ l va a A →
-    Clos₂EqTp Γ A l (.Id l (A.subst Expr.wk) (a.subst Expr.wk) (.bvar 0)) l l' cM M →
-    ValEqTm Γ l' vr r (M.subst (.snoc a.toSb <| .refl l a)) →
-    NeutEqTm Γ l nh h (.Id l A a b) →
-    NeutEqTm Γ l' (.idRec l l' vA va cM vr nh) (.idRec l l' a M r b h) (M.subst (.snoc b.toSb h))
+    Clos₂EqTp Γ A l (.Id (A.subst Expr.wk) (a.subst Expr.wk) (.bvar 0)) l l' cM M →
+    ValEqTm Γ l' vr r (M.subst (.snoc a.toSb <| .refl a)) →
+    NeutEqTm Γ l nh h (.Id A a b) →
+    NeutEqTm Γ l' (.idRec l l' vA va cM vr nh) (.idRec a M r b h) (M.subst (.snoc b.toSb h))
   | conv_neut {Γ A A' vn n n' l} :
     NeutEqTm Γ l vn n A →
     E ∣ Γ ⊢[l] n ≡ n' : A →
@@ -192,12 +195,13 @@ inductive NeutEqTm : Ctx χ → Nat → Neut χ → Expr χ → Expr χ → Prop
 
 /-- `ClosEqTp Δ l l' A vB B` -/
 inductive ClosEqTp : Ctx χ → Nat → Nat → Expr χ → Clos χ → Expr χ → Prop
-  | clos_tp {Δ Γ A B Aenv env σ l l'} :
+  | clos_tp {Δ Γ A B Aenv env lvls σ l l'} :
     EnvEqSb Δ env σ Γ →
+    lvls = Γ.map (·.2) →
     -- The equality argument builds in conversion.
     E ∣ Δ ⊢[l] A.subst σ ≡ Aenv →
     E ∣ (A, l) :: Γ ⊢[l'] B →
-    ClosEqTp Δ l l' Aenv (.of_expr env B) (B.subst <| Expr.up σ)
+    ClosEqTp Δ l l' Aenv (.of_expr env lvls B) (B.subst <| Expr.up σ)
   | clos_val_tp {Δ Γ A B Aenv vB env σ l l'} :
     EnvEqSb Δ env σ Γ →
     E ∣ Δ ⊢[l] A.subst σ ≡ Aenv →
@@ -207,12 +211,13 @@ inductive ClosEqTp : Ctx χ → Nat → Nat → Expr χ → Clos χ → Expr χ 
 /- Can `ClosEqTp` and `Clos₂EqTp` be subsumed by `ClosₙEqTp` that takes a context?
 Would need defining substitution on contexts, and `Expr.upN`. -/
 inductive Clos₂EqTp : Ctx χ → Expr χ → Nat → Expr χ → Nat → Nat → Clos χ → Expr χ → Prop
-  | clos₂_tp {Δ Γ A B C Aenv Benv env σ l l' l''} :
+  | clos₂_tp {Δ Γ A B C Aenv Benv env lvls σ l l' l''} :
     EnvEqSb Δ env σ Γ →
+    lvls = Γ.map (·.2) →
     E ∣ Δ ⊢[l] A.subst σ ≡ Aenv →
     E ∣ (Aenv, l) :: Δ ⊢[l'] B.subst (Expr.up σ) ≡ Benv →
     E ∣ (B, l') :: (A, l) :: Γ ⊢[l''] C →
-    Clos₂EqTp Δ Aenv l Benv l' l'' (.of_expr env C) (C.subst <| Expr.up <| Expr.up σ)
+    Clos₂EqTp Δ Aenv l Benv l' l'' (.of_expr env lvls C) (C.subst <| Expr.up <| Expr.up σ)
   | clos₂_val_tp {Δ Γ A B C vC Aenv Benv env σ l l' l''} :
     EnvEqSb Δ env σ Γ →
     E ∣ Δ ⊢[l] A.subst σ ≡ Aenv →
@@ -222,12 +227,13 @@ inductive Clos₂EqTp : Ctx χ → Expr χ → Nat → Expr χ → Nat → Nat �
 
 /-- `ClosEqTm Δ l l' A B vb b` -/
 inductive ClosEqTm : Ctx χ → Nat → Nat → Expr χ → Expr χ → Clos χ → Expr χ → Prop
-  | clos_tm {Δ Γ A B Aenv Benv b env σ l l'} :
+  | clos_tm {Δ Γ A B Aenv Benv b env lvls σ l l'} :
     EnvEqSb Δ env σ Γ →
+    lvls = Γ.map (·.2) →
     E ∣ Δ ⊢[l] A.subst σ ≡ Aenv →
     E ∣ (Aenv, l) :: Δ ⊢[l'] (B.subst <| Expr.up σ) ≡ Benv →
     E ∣ (A, l) :: Γ ⊢[l'] b : B →
-    ClosEqTm Δ l l' Aenv Benv (.of_expr env b) (b.subst <| Expr.up σ)
+    ClosEqTm Δ l l' Aenv Benv (.of_expr env lvls b) (b.subst <| Expr.up σ)
   | clos_val_tm {Δ Γ A B Aenv Benv b vb env σ l l'} :
     EnvEqSb Δ env σ Γ →
     E ∣ Δ ⊢[l] A.subst σ ≡ Aenv →
@@ -334,13 +340,13 @@ private theorem wf_expr :
     apply EqCtx.refl Aenv.wf_ctx
       |>.snoc Aenv
       |>.snoc (Benv.conv_binder Aenv.symm_tp)
-  case clos_tp Aenv B σ =>
+  case clos_tp hlvls Aenv B σ =>
     have := B.subst (σ.up B.wf_binder)
     exact this.conv_binder Aenv
   case clos_val_tp Aenv _ σ B =>
     have := B.subst (σ.up B.wf_binder)
     exact this.conv_binder Aenv
-  case clos_tm Aenv Benv b σ =>
+  case clos_tm hlvls Aenv Benv b σ =>
     have := b.subst (σ.up b.wf_binder)
     have := this.conv_ctx (EqCtx.refl Aenv.wf_ctx |>.snoc Aenv)
     exact this.conv Benv
@@ -414,20 +420,27 @@ private theorem conv_ctx_all :
   case univ => grind [ValEqTp.univ, EqCtx.wf_right]
   case pair B _ _ _ _ _ eq =>
     apply ValEqTm.pair (B.conv_ctx (eq.snoc <| EqTp.refl_tp B.wf_binder)) <;> grind
+  case app hB _ _ _ ihA ihf iha _ eq =>
+    exact NeutEqTm.app (hB.conv_ctx (eq.snoc <| EqTp.refl_tp hB.wf_binder))
+      (ihA eq) (ihf eq) (iha eq)
+  case fst B _ _ _ eq =>
+    exact NeutEqTm.fst (B.conv_ctx (eq.snoc <| EqTp.refl_tp B.wf_binder)) (by grind)
+  case snd B _ _ _ eq =>
+    exact NeutEqTm.snd (B.conv_ctx (eq.snoc <| EqTp.refl_tp B.wf_binder)) (by grind)
   case bvar lk _ eq =>
     have ⟨A', _, lk'⟩ := Lookup.of_lt_length <| eq.length_eq ▸ lk.lt_length
     obtain ⟨rfl, eqA⟩ := eq.lookup_eq lk lk'
     have := NeutEqTm.bvar eq.wf_right lk'
     rw [eq.length_eq]
     exact NeutEqTm.conv_neut this (EqTm.refl_tm this.wf_tm) (eqA.symm_tp.conv_ctx eq)
-  case clos₂_tp Aeq Beq C ihE _ eq =>
-    apply Clos₂EqTp.clos₂_tp (ihE eq) (Aeq.conv_ctx eq) (Beq.conv_ctx _) C
+  case clos₂_tp hlvls Aeq Beq C ihE _ eq =>
+    apply Clos₂EqTp.clos₂_tp (ihE eq) hlvls (Aeq.conv_ctx eq) (Beq.conv_ctx _) C
     grind [Clos₂EqTp.clos₂_tp, EqTp.conv_ctx, EqCtx.snoc]
   case clos₂_val_tp Aeq Beq C ihE _ _ eq =>
     apply Clos₂EqTp.clos₂_val_tp (ihE eq) (Aeq.conv_ctx eq) (Beq.conv_ctx _) C
     grind [Clos₂EqTp.clos₂_tp, EqTp.conv_ctx, EqCtx.snoc]
-  case clos_tm Aeq Beq b env _ eq =>
-    exact ClosEqTm.clos_tm (env eq) (Aeq.conv_ctx eq)
+  case clos_tm hlvls Aeq Beq b env _ eq =>
+    exact ClosEqTm.clos_tm (env eq) hlvls (Aeq.conv_ctx eq)
       (Beq.conv_ctx <| eq.snoc <| EqTp.refl_tp Aeq.wf_right)
       (b.conv_ctx b.wf_ctx.eq_self)
   case clos_val_tm Aeq Beq vb env _ _ eq =>
@@ -497,10 +510,15 @@ private theorem wk_all :
   case conv_nf => grind [ValEqTm.conv_nf, EqTp.subst, EqTm.subst, WfSb.wk]
   case bvar Γ lk _ _ C =>
     convert NeutEqTm.bvar (Γ.snoc C) (.succ _ lk) using 1 <;> first | rfl | grind
-  case app ihA ihf iha _ _ C =>
-    exact autosubst% NeutEqTm.app (ihA C) (ihf C) (iha C)
-  case snd ih _ _ C =>
-    exact autosubst% NeutEqTm.snd (ih C)
+  case app hB _ _ _ ihA ihf iha _ _ C =>
+    exact autosubst% NeutEqTm.app (hB.subst (WfSb.wk C |>.up hB.wf_binder))
+      (ihA C) (ihf C) (iha C)
+  case fst =>
+    rename_i hB _ ih _ _ C
+    exact autosubst% NeutEqTm.fst (hB.subst (WfSb.wk C |>.up hB.wf_binder)) (ih C)
+  case snd =>
+    rename_i hB _ ih _ _ C
+    exact autosubst% NeutEqTm.snd (hB.subst (WfSb.wk C |>.up hB.wf_binder)) (ih C)
   case idRec b _ ihA iha ihM ihr ihh _ _ C =>
     exact autosubst% NeutEqTm.idRec
       (ihA C)
@@ -509,24 +527,24 @@ private theorem wk_all :
       (autosubst% ihr C)
       (ihh C)
   case conv_neut => grind [NeutEqTm.conv_neut, EqTp.subst, EqTm.subst, WfSb.wk]
-  case clos_tp Aeq B ihE _ _ C =>
+  case clos_tp hlvls Aeq B ihE _ _ C =>
     have := Aeq.subst (WfSb.wk C)
-    exact autosubst% ClosEqTp.clos_tp (ihE C) (autosubst% this) B
+    exact autosubst% ClosEqTp.clos_tp (ihE C) hlvls (autosubst% this) B
   case clos_val_tp Aeq B ihE _ _ _ C =>
     have := Aeq.subst (WfSb.wk C)
     exact autosubst% ClosEqTp.clos_val_tp (ihE C) (autosubst% this) B
-  case clos₂_tp Aeq Beq C ihE _ _ D =>
+  case clos₂_tp hlvls Aeq Beq C ihE _ _ D =>
     have Aeq' := Aeq.subst (WfSb.wk D)
     have Beq' := Beq.subst (WfSb.up (WfSb.wk D) Aeq.wf_right)
-    exact autosubst% Clos₂EqTp.clos₂_tp (ihE D) (autosubst% Aeq') (autosubst% Beq') C
+    exact autosubst% Clos₂EqTp.clos₂_tp (ihE D) hlvls (autosubst% Aeq') (autosubst% Beq') C
   case clos₂_val_tp Aeq Beq C ihE _ _ _ D =>
     have Aeq' := Aeq.subst (WfSb.wk D)
     have Beq' := Beq.subst (WfSb.up (WfSb.wk D) Aeq.wf_right)
     exact autosubst% Clos₂EqTp.clos₂_val_tp (ihE D) (autosubst% Aeq') (autosubst% Beq') C
-  case clos_tm Aeq Beq b ihE _ _ C =>
+  case clos_tm hlvls Aeq Beq b ihE _ _ C =>
     have CAeq := Aeq.subst <| WfSb.wk C
     have CBeq := Beq.subst <| (WfSb.wk C).up Aeq.wf_right
-    exact autosubst% ClosEqTm.clos_tm (ihE C) (autosubst% CAeq) (autosubst% CBeq) b
+    exact autosubst% ClosEqTm.clos_tm (ihE C) hlvls (autosubst% CAeq) (autosubst% CBeq) b
   case clos_val_tm Aeq Beq vb ihE _ _ _ C =>
     have CAeq := Aeq.subst <| WfSb.wk C
     have CBeq := Beq.subst <| (WfSb.wk C).up Aeq.wf_right
@@ -623,7 +641,21 @@ theorem toEnv_cons (vA : Val χ) (l : Nat) (vΓ : TpEnv χ) :
     toEnv ((vA, l) :: vΓ) = .neut (.bvar vΓ.length) vA :: vΓ.toEnv := by
   simp [toEnv, List.mapIdx_cons]
 
+/-- Extract the universe levels from a type environment. -/
+def toLvls (vΓ : TpEnv χ) : List Nat :=
+  vΓ.map (·.2)
+
+@[simp]
+theorem toLvls_nil : toLvls (χ := χ) [] = [] := rfl
+
+@[simp]
+theorem toLvls_cons (vA : Val χ) (l : Nat) (vΓ : TpEnv χ) :
+    toLvls ((vA, l) :: vΓ) = l :: vΓ.toLvls := rfl
+
 end TpEnv
+
+theorem TpEnvEqCtx.toLvls_eq {vΓ Γ} : TpEnvEqCtx E vΓ Γ → vΓ.toLvls = Γ.map (·.2) := by
+  intro vΓ; induction vΓ <;> simp [*]
 
 theorem TpEnvEqCtx.toEnv_wf {vΓ Γ} : TpEnvEqCtx E vΓ Γ → EnvEqSb E Γ vΓ.toEnv Expr.bvar Γ := by
   intro vΓ
@@ -686,7 +718,7 @@ theorem EnvEqSb.of_axioms_le {E E' : Axioms χ} (le : E ≤ E') {Δ Eᵥ σ Γ} 
 theorem ValEqTp.Id_bvar {Γ vA A va a l} : ValEqTp E Γ l vA A → ValEqTm E Γ l va a A →
     ValEqTp E ((A, l) :: Γ) l
       (.Id l vA va (.neut (.bvar Γ.length) vA))
-      (.Id l (A.subst Expr.wk) (a.subst Expr.wk) (.bvar 0)) := by
+      (.Id (A.subst Expr.wk) (a.subst Expr.wk) (.bvar 0)) := by
   intro vA va
   have A := vA.wf_tp
   apply ValEqTp.Id (vA.wk A) (va.wk A)

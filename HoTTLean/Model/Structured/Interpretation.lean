@@ -84,8 +84,9 @@ def ofCtx (Γ : Ctx χ) : Part s.CObj :=
   UnstructuredUniverse.Interpretation.ofCtx I.toUnstructured Γ
 
 @[simp]
-theorem mem_ofType_pi {Γ l i j A B} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofType Γ l (.pi i j A B) llen ↔
+theorem mem_ofType_pi {Γ l A B} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofType Γ l (.pi A B) llen ↔
+    ∃ i j, i = synthLvl.go Γ.lvls A ∧ j = synthLvl.go (i :: Γ.lvls) B ∧
     ∃ lij : l = max i j,
     have ilen : i < s.length + 1 := by omega
     have jlen : j < s.length + 1 := by omega
@@ -96,8 +97,9 @@ theorem mem_ofType_pi {Γ l i j A B} {llen : l < s.length + 1} {x} :
   exact UnstructuredUniverse.Interpretation.mem_ofType_pi I.toUnstructured
 
 @[simp]
-theorem mem_ofType_sigma {Γ l i j A B} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofType Γ l (.sigma i j A B) llen ↔
+theorem mem_ofType_sigma {Γ l A B} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofType Γ l (.sigma A B) llen ↔
+    ∃ i j, i = synthLvl.go Γ.lvls A ∧ j = synthLvl.go (i :: Γ.lvls) B ∧
     ∃ lij : l = max i j,
     have ilen : i < s.length + 1 := by omega
     have jlen : j < s.length + 1 := by omega
@@ -108,8 +110,8 @@ theorem mem_ofType_sigma {Γ l i j A B} {llen : l < s.length + 1} {x} :
   exact UnstructuredUniverse.Interpretation.mem_ofType_sigma I.toUnstructured
 
 @[simp]
-theorem mem_ofType_Id {Γ l i A a b} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofType Γ l (.Id i A a b) llen ↔
+theorem mem_ofType_Id {Γ l A a b} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofType Γ l (.Id A a b) llen ↔
     ∃ (A' : Γ.fst ⟶ s[l].Ty), A' ∈ I.ofType Γ l A ∧
     ∃ (a' : Γ.fst ⟶ s[l].Tm), a' ∈ I.ofTerm Γ l a ∧
     ∃ (b' : Γ.fst ⟶ s[l].Tm), b' ∈ I.ofTerm Γ l b ∧
@@ -136,14 +138,16 @@ theorem ofTerm_bvar {Γ l i} {llen : l < s.length + 1} :
 @[simp]
 theorem mem_ofTerm_ax {Γ c A l} {llen : l < s.length + 1} {x} :
     x ∈ I.ofTerm Γ l (.ax c A) llen ↔
+    A.isClosed = true ∧ l = synthLvl.go [] A ∧
     ∃ sc, I.ax c l = some sc ∧
     x = isTerminal.from Γ.1 ≫ sc := by
   dsimp only [ofTerm]
   exact UnstructuredUniverse.Interpretation.mem_ofTerm_ax I.toUnstructured
 
 @[simp]
-theorem mem_ofTerm_lam {Γ l i j A e} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofTerm Γ l (.lam i j A e) llen ↔
+theorem mem_ofTerm_lam {Γ l A e} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofTerm Γ l (.lam A e) llen ↔
+    ∃ i j, i = synthLvl.go Γ.lvls A ∧ j = synthLvl.go (i :: Γ.lvls) e ∧
     ∃ lij : l = max i j,
     have ilen : i < s.length + 1 := by omega
     have jlen : j < s.length + 1 := by omega
@@ -154,8 +158,9 @@ theorem mem_ofTerm_lam {Γ l i j A e} {llen : l < s.length + 1} {x} :
   exact UnstructuredUniverse.Interpretation.mem_ofTerm_lam I.toUnstructured
 
 @[simp]
-theorem mem_ofTerm_app {Γ l i j B f a} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofTerm Γ l (.app i j B f a) llen ↔
+theorem mem_ofTerm_app {Γ l B f a} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofTerm Γ l (.app B f a) llen ↔
+    ∃ i, i = synthLvl.go Γ.lvls a ∧
     ∃ ilen : i < s.length + 1,
     ∃ f' : Γ.1 ⟶ s[max i l].Tm, f' ∈ I.ofTerm Γ (max i l) f ∧
     ∃ a' : Γ.1 ⟶ s[i].Tm, a' ∈ I.ofTerm Γ i a ∧
@@ -167,8 +172,9 @@ theorem mem_ofTerm_app {Γ l i j B f a} {llen : l < s.length + 1} {x} :
   exact UnstructuredUniverse.Interpretation.mem_ofTerm_app I.toUnstructured
 
 @[simp]
-theorem mem_ofTerm_pair {Γ l i j B t u} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofTerm Γ l (.pair i j B t u) llen ↔
+theorem mem_ofTerm_pair {Γ l B t u} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofTerm Γ l (.pair B t u) llen ↔
+    ∃ i j, i = synthLvl.go Γ.lvls t ∧ j = synthLvl.go Γ.lvls u ∧
     ∃ lij : l = max i j,
     have ilen : i < s.length + 1 := by omega
     have jlen : j < s.length + 1 := by omega
@@ -183,8 +189,9 @@ theorem mem_ofTerm_pair {Γ l i j B t u} {llen : l < s.length + 1} {x} :
   exact UnstructuredUniverse.Interpretation.mem_ofTerm_pair I.toUnstructured
 
 @[simp]
-theorem mem_ofTerm_fst {Γ l i j A B p} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofTerm Γ l (.fst i j A B p) llen ↔
+theorem mem_ofTerm_fst {Γ l A B p} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofTerm Γ l (.fst A B p) llen ↔
+    ∃ j, j = synthLvl.go (l :: Γ.lvls) B ∧
     ∃ jlen : j < s.length + 1,
     ∃ (A' : Γ.fst ⟶ s[l].Ty), A' ∈ I.ofType Γ l A ∧
     ∃ B' : ((Γ.snoc llen A').1) ⟶ s[j].Ty,
@@ -196,8 +203,9 @@ theorem mem_ofTerm_fst {Γ l i j A B p} {llen : l < s.length + 1} {x} :
   exact UnstructuredUniverse.Interpretation.mem_ofTerm_fst I.toUnstructured
 
 @[simp]
-theorem mem_ofTerm_snd {Γ l i j A B p} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofTerm Γ l (.snd i j A B p) llen ↔
+theorem mem_ofTerm_snd {Γ l A B p} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofTerm Γ l (.snd A B p) llen ↔
+    ∃ i, i = synthLvl.go Γ.lvls A ∧
     ∃ ilen : i < s.length + 1,
     ∃ (A' : Γ.fst ⟶ s[i].Ty), A' ∈ I.ofType Γ i A ∧
     ∃ B' : ((Γ.snoc ilen A').1) ⟶ s[l].Ty,
@@ -209,15 +217,16 @@ theorem mem_ofTerm_snd {Γ l i j A B p} {llen : l < s.length + 1} {x} :
   exact UnstructuredUniverse.Interpretation.mem_ofTerm_snd I.toUnstructured
 
 @[simp]
-theorem mem_ofTerm_refl {Γ l i t} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofTerm Γ l (.refl i t) llen ↔
+theorem mem_ofTerm_refl {Γ l t} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofTerm Γ l (.refl t) llen ↔
     ∃ t' ∈ I.ofTerm Γ l t llen, x = (s.idIntro l llen).toUnstructured.refl t' rfl := by
   dsimp only [ofTerm]
   exact UnstructuredUniverse.Interpretation.mem_ofTerm_refl I.toUnstructured
 
 @[simp]
-theorem mem_ofTerm_idRec {Γ l i j t M r u h} {llen : l < s.length + 1} {x} :
-    x ∈ I.ofTerm Γ l (.idRec i j t M r u h) llen ↔
+theorem mem_ofTerm_idRec {Γ l t M r u h} {llen : l < s.length + 1} {x} :
+    x ∈ I.ofTerm Γ l (.idRec t M r u h) llen ↔
+    ∃ i, i = synthLvl.go Γ.lvls t ∧
     ∃ ilen : i < s.length + 1,
     ∃ t' : Γ.1 ⟶ s[i].Tm, t' ∈ I.ofTerm Γ i t ∧
     ∃ A' : Γ.1 ⟶ s[i].Ty, ∃ t_tp : t' ≫ s[i].tp = A',
