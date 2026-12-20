@@ -13,7 +13,7 @@ and their projection to \texttt{Model.UnstructuredUniverse}.
 \section{Extension sequences and axiom interpretations}
 
 Fix a $\pi$-clan $(\catC, R)$ with a chosen terminal object $\terminal$
-and a sequence $s : \mathsf{UHomSeq}\,R$ of length $N \ge \mathsf{univMax}$.
+and a sequence $s : \mathsf{UHomSeq}\,R$ of length $N \ge E.\mathsf{uMax}$.
 
 \medskip
 
@@ -106,7 +106,7 @@ Assume $s$ is equipped with \texttt{PiSeq} (\ref{defn:NaturalModelPi}),
   \lean{Model.StructuredUniverse.Interpretation.Wf, Model.StructuredUniverse.Interpretation.Wf.toUnstructured, Model.StructuredUniverse.Interpretation.Wf.ofUnstructured}
   \leanok
   Given a syntactic axiom environment $E : \mathsf{Axioms}\,\chi$ and
-  $N \ge \mathsf{univMax}$, we say $I$ is \emph{well-formed} for $E$
+  $N \ge E.\mathsf{uMax}$, we say $I$ is \emph{well-formed} for $E$
   ($I.\mathsf{Wf}$) if whenever $E\,c = \mathsf{some}\,(A, l)$, there exist
   a global term $sc : \terminal \to \Term_l$ with $I.\mathsf{ax}\,c\,l = \mathsf{some}\,sc$
   and a semantic type $sA : \terminal \to \Type_l$ in $I.\mathsf{ofType}\,s.\mathsf{nilCObj}\,l\,A$

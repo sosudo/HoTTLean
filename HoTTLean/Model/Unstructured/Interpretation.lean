@@ -30,8 +30,8 @@ open ChosenTerminal
 /-! ## Universe level bound helpers -/
 
 section univBounds
-variable {s : UHomSeq 𝒞} (slen : univMax ≤ s.length)
-variable {χ : Type*} {E : Axioms χ} {Γ : Ctx χ} {A B t u : Expr χ} {l : Nat}
+variable {s : UHomSeq 𝒞} {χ : Type*} {E : Axioms χ} (slen : E.uMax ≤ s.length)
+variable {Γ : Ctx χ} {A B t u : Expr χ} {l : Nat}
 include slen
 
 theorem _root_.SynthLean.EqTp.lt_slen (H : E ∣ Γ ⊢[l] A ≡ B) : l < s.length + 1 := by
@@ -822,7 +822,7 @@ end CSb
 /-! ## Admissibility of substitution -/
 
 open UHomSeq PolymorphicSigma PolymorphicPi PolymorphicIdIntro PolymorphicIdElim
-variable (slen : univMax ≤ s.length)
+
 
 theorem mem_ofType_ofTerm_subst' {full}
     (IH : full = true → ∀ {Δ Γ l} (llen : l < s.length + 1) {sσ} (σ : I.CSb Δ Γ sσ false) {se e},
@@ -1105,8 +1105,8 @@ theorem WfCtxIH.nil : I.WfCtxIH [] := by simp [WfCtxIH]
 theorem WfCtxIH.snoc {Γ A l} : I.WfTpIH Γ l A → I.WfCtxIH ((A, l) :: Γ)
   | ⟨_, hΓ, llen, _, hA⟩ => ⟨_, I.mem_ofCtx_snoc.2 ⟨_, hΓ, llen, _, hA, rfl⟩⟩
 
-include slen in
-theorem WfTpIH.univ {Γ l} (_ : l < univMax) : I.WfCtxIH Γ → I.WfTpIH Γ (l + 1) (Expr.univ l)
+theorem WfTpIH.univ {E : Axioms χ} (slen : E.uMax ≤ s.length) {Γ l} (_ : l < E.uMax) :
+    I.WfCtxIH Γ → I.WfTpIH Γ (l + 1) (Expr.univ l)
   | ⟨_, hΓ⟩ => ⟨_, hΓ, by omega, _, I.mem_ofType_univ.2 ⟨rfl, rfl⟩⟩
 
 private theorem ofCtx_id_bvar {Γ : Ctx χ} {A t : Expr χ} {l : Nat}
@@ -1177,8 +1177,8 @@ theorem EqTpIH.el {Γ A A' l} : I.EqTmIH Γ (l + 1) (Expr.univ l) A A' → I.EqT
       I.mem_ofType_el.2 ⟨_, _, ht, ttp, rfl⟩,
       I.mem_ofType_el.2 ⟨_, _, ht', ttp, rfl⟩⟩
 
-include slen in
-theorem EqTpIH.el_code {Γ A l} (_ : l < univMax) : I.WfTpIH Γ l A → I.EqTpIH Γ l A.code.el A
+theorem EqTpIH.el_code {E : Axioms χ} (slen : E.uMax ≤ s.length) {Γ A l} (_ : l < E.uMax) :
+    I.WfTpIH Γ l A → I.EqTpIH Γ l A.code.el A
   | ⟨_, hΓ', _, _, hA⟩ =>
     ⟨_, ‹_›, ‹_›, _,
       I.mem_ofType_el.2 ⟨by omega, _,
@@ -1331,8 +1331,7 @@ theorem EqTmIH.idRec {Γ A M M' t t' r r' u u' h h' l l'} :
       _, hh', htp, rfl⟩,
     idRec_tp (I_eq := rfl) ..⟩
 
-include slen in
-theorem EqTmIH.code {Γ A A' l} (_ : l < univMax) :
+theorem EqTmIH.code {E : Axioms χ} (slen : E.uMax ≤ s.length) {Γ A A' l} (_ : l < E.uMax) :
     I.EqTpIH Γ l A A' → I.EqTmIH Γ (l + 1) (Expr.univ l) A.code A'.code
   | ⟨_, hΓ, _, _, hA, hA'⟩ =>
     ⟨_, hΓ, by omega, _,
@@ -1483,24 +1482,24 @@ theorem EqTmIH.trans {Γ A t t' t'' l} :
     exact ⟨_, hΓ, hl, _, hA, _, ht, ht'', ttp⟩
 
 /-- `I` is a well-formed interpretation of the axiom environment `E`. -/
-structure Wf (I : Interpretation χ s) (E : Axioms χ) : Prop where
+structure Wf (I : Interpretation χ s) (E : Axioms χ) (slen : E.uMax ≤ s.length) : Prop where
   ax {c Al} (Ec : E c = some Al) :
-    ∃ sc, I.ax c Al.1.2 = some sc ∧
+    ∃ (hle : Al.1.2 ≤ E.uMax), ∃ sc, I.ax c Al.1.2 = some sc ∧
     ∃ sA : (𝟭_ 𝒞) ⟶ s[Al.1.2].Ty,
       sA ∈ I.ofType s.nilCObj Al.1.2 Al.1.1 ∧
       sc ≫ s[Al.1.2].tp = sA
 
 section
-variable {E : Axioms χ} {slen} [Iwf : Fact (I.Wf slen E)]
+variable {E : Axioms χ} {slen : E.uMax ≤ s.length} [Iwf : Fact (I.Wf E slen)]
 include Iwf
 
 theorem WfTmIH.ax {Γ c Al} (Ec : E c = some Al) :
     I.WfCtxIH Γ → I.WfTmIH Γ Al.val.2 Al.val.1 (Expr.ax c Al.val.1)
   | ⟨Γ, hΓ⟩ => by
-    have ⟨_, eq, _, sA, sA_tp⟩ := Iwf.out.ax Ec
+    have ⟨hle, _, eq, _, sA, sA_tp⟩ := Iwf.out.ax Ec
     have hl := (I.ofType_ofTerm_synthLvl _).1 sA
-    have := I.mem_ofType_of_isClosed Al.2.1 Γ (by omega) sA
-    exact ⟨_, hΓ, by omega, _, this, _, I.mem_ofTerm_ax.2 ⟨Al.2.1, hl, _, eq, rfl⟩,
+    have := I.mem_ofType_of_isClosed Al.2 Γ (by omega) sA
+    exact ⟨_, hΓ, by omega, _, this, _, I.mem_ofTerm_ax.2 ⟨Al.2, hl, _, eq, rfl⟩,
       by simp [sA_tp]⟩
 
 theorem ofType_ofTerm_sound :

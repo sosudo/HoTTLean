@@ -117,7 +117,7 @@ inductive ValEqTp : Ctx χ → Nat → Val χ → Expr χ → Prop
     ValEqTp Γ l (.Id l vA vt vu) (.Id A t u)
   | univ {Γ l} :
     WfCtx E Γ →
-    l < univMax →
+    l < E.uMax →
     ValEqTp Γ (l + 1) (.univ l) (.univ l)
   | el {Γ na a l} :
     NeutEqTm Γ (l + 1) na a (.univ l) →
@@ -143,7 +143,7 @@ inductive ValEqTm : Ctx χ → Nat → Val χ → Expr χ → Expr χ → Prop
     ValEqTm Γ l vt t A →
     ValEqTm Γ l (.refl l vt) (.refl t) (.Id A t t)
   | code {Γ vA A l} :
-    l < univMax →
+    l < E.uMax →
     ValEqTp Γ l vA A →
     ValEqTm Γ (l + 1) (.code vA) (.code A) (.univ l)
   | neut_tm {Γ vA A vn n l} :
@@ -500,7 +500,7 @@ private theorem wk_all :
   all_goals intros; try dsimp [Expr.subst] at *
   case ax Al _ _ _ ihA _ _ C =>
     have := ihA C
-    rw [Expr.subst_of_isClosed _ Al.2.1] at this ⊢
+    rw [Expr.subst_of_isClosed _ Al.2] at this ⊢
     apply NeutEqTm.ax <;> grind [WfCtx.snoc]
   case univ => grind [ValEqTp.univ, WfCtx.snoc]
   case conv_tp => grind [ValEqTp.conv_tp, EqTp.subst, WfSb.wk]
@@ -629,17 +629,32 @@ namespace TpEnv
 
 /-- An identity evaluation environment (i.e., bvars remain themselves)
 for the given type environment. -/
-def toEnv (vΓ : TpEnv χ) : List (Val χ) :=
-  vΓ.mapIdx fun i (vA, _) => .neut (.bvar <| vΓ.length - i - 1) vA
+def toEnv : TpEnv χ → List (Val χ)
+  | [] => []
+  | (vA, _) :: vΓ' => .neut (.bvar vΓ'.length) vA :: toEnv vΓ'
 
 @[simp]
 theorem length_toEnv (vΓ : TpEnv χ) : vΓ.toEnv.length = vΓ.length := by
-  simp [toEnv]
+  induction vΓ <;> simp [toEnv, *]
 
 @[simp]
 theorem toEnv_cons (vA : Val χ) (l : Nat) (vΓ : TpEnv χ) :
-    toEnv ((vA, l) :: vΓ) = .neut (.bvar vΓ.length) vA :: vΓ.toEnv := by
-  simp [toEnv, List.mapIdx_cons]
+    toEnv ((vA, l) :: vΓ) = .neut (.bvar vΓ.length) vA :: vΓ.toEnv :=
+  rfl
+
+@[simp]
+theorem toEnv_getElem {vΓ : TpEnv χ} {i : Nat} (hi : i < vΓ.toEnv.length) :
+    vΓ.toEnv[i] = .neut (.bvar (vΓ.length - i - 1)) (vΓ[i]'(by simpa using hi)).1 := by
+  induction vΓ generalizing i with
+  | nil => simp [toEnv] at hi
+  | cons hd tl ih =>
+    cases i with
+    | zero => simp [toEnv]
+    | succ i =>
+      simp only [toEnv, List.getElem_cons_succ, List.length_cons]
+      rw [ih]
+      congr 2
+      omega
 
 /-- Extract the universe levels from a type environment. -/
 def toLvls (vΓ : TpEnv χ) : List Nat :=
@@ -662,7 +677,7 @@ theorem TpEnvEqCtx.toEnv_wf {vΓ Γ} : TpEnvEqCtx E vΓ Γ → EnvEqSb E Γ vΓ.
   have Γ := vΓ.wf_ctx
   refine EnvEqSb.mk Γ Γ ?_ fun lk => ?_
   . rw [TpEnv.length_toEnv, vΓ.length_eq]
-  . simp only [TpEnv.toEnv, List.getElem_mapIdx]
+  . simp only [TpEnv.toEnv_getElem]
     apply ValEqTm.neut_tm
     . exact autosubst% vΓ.lookup_wf lk
     . rw [vΓ.length_eq]
@@ -682,7 +697,9 @@ private theorem of_axioms_le_all {E E' : Axioms χ} (le : E ≤ E') :
     (∀ {Γ l l' A B vb b}, ClosEqTm E Γ l l' A B vb b → ClosEqTm E' Γ l l' A B vb b) ∧
     (∀ {Γ Eᵥ σ Δ}, EnvEqSb E Γ Eᵥ σ Δ → EnvEqSb E' Γ Eᵥ σ Δ) := by
   mutual_induction ValEqTp
-  case ax => introv _ Ec _ ihA; apply NeutEqTm.ax _ (le Ec) ihA; grind
+  case ax => introv _ Ec _ ihA; apply NeutEqTm.ax _ (le.2 Ec) ihA; grind
+  case univ => intros; exact ValEqTp.univ (by grind) (Nat.lt_of_lt_of_le (by assumption) le.1)
+  case code => intros; exact ValEqTm.code (Nat.lt_of_lt_of_le (by assumption) le.1) (by assumption)
   grind_cases
 
 theorem ValEqTp.of_axioms_le {E E' : Axioms χ} (le : E ≤ E') {Γ l vA A} :

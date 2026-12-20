@@ -327,4 +327,18 @@ theorem subst_of_isClosed' {e : Expr χ} {k} {σ : Nat → Expr χ} :
 theorem subst_of_isClosed {e : Expr χ} (σ : Nat → Expr χ) : e.isClosed → e.subst σ = e :=
   fun h => e.subst_of_isClosed' h (.zero _)
 
+/-- The minimal universe bound `M` such that every `.univ l` appearing in `e` satisfies `l < M`,
+accounting for `.code` raising the level by `1`. -/
+def univMax : Expr χ → Nat
+  | .univ l => l + 1
+  | .code A => A.univMax + 1
+  | .ax _ A | .el A | .refl A => A.univMax
+  | .bvar _ => 0
+  | .pi A B | .sigma A B | .lam A B => max A.univMax B.univMax
+  | .app B f a | .pair B f a | .fst B f a | .snd B f a =>
+    max B.univMax (max f.univMax a.univMax)
+  | .Id B f a => max B.univMax (max f.univMax a.univMax)
+  | .idRec t M r u h =>
+    max t.univMax (max M.univMax (max r.univMax (max u.univMax h.univMax)))
+
 end SynthLean.Expr

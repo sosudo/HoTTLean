@@ -13,26 +13,27 @@ scoped syntax:50 term:51 " ≡ " term:51 : judgment
 scoped syntax:50 term:51 " : " term:51 : judgment
 scoped syntax:50 term:51 " ≡ " term:51 " : " term:51 : judgment
 
-/-- The maximum `l` for which `Γ ⊢[l] 𝒥` makes sense.
-When set to `0`, types cannot be quantified over at all. -/
--- TODO: this should be a parameter,
--- but adding an `optParam` to all judgments is super noisy.
--- If only we had parameterized modules..
-def univMax : Nat := 3
-
-/-- An *axiom environment* is a (possibly infinite) set
-of closed term constants indexed by a type of names `χ`.
+/-- An *axiom environment* is a universe bound `uMax` together with a
+(possibly infinite) set of closed term constants indexed by a type of names `χ`.
 `χ` is in general larger than necessary
 and not all names correspond to constants.
 We record the universe level and type of each constant.
 
 We do not support type constants directly:
 they are just term constants in a universe.
-This does mean we cannot have type constants at level `univMax`.
+This does mean we cannot have type constants at level `uMax`.
 
 We do *not* use `Axioms` for definitions;
 the native Lean `Environment` is used instead. -/
-abbrev Axioms (χ : Type*) := χ → Option { Al : Expr χ × Nat // Al.1.isClosed ∧ Al.2 ≤ univMax }
+structure Axioms (χ : Type*) where
+  /-- The universe bound `M` such that `l < M` is required for universe rules. -/
+  uMax : Nat
+  /-- Mapping from constant names to their closed type and universe level. -/
+  map : χ → Option { Al : Expr χ × Nat // Al.1.isClosed }
+
+instance {χ : Type*} : CoeFun (Axioms χ)
+    (fun _ => χ → Option { Al : Expr χ × Nat // Al.1.isClosed }) where
+  coe := Axioms.map
 
 /-- A typing context consisting of type expressions and their universe levels. -/
 abbrev Ctx (χ : Type*) := List (Expr χ × Nat)
@@ -98,7 +99,7 @@ inductive WfTp : Ctx χ → Nat → Expr χ → Prop
 
   | univ {Γ l} :
     WfCtx Γ →
-    l < univMax →
+    l < E.uMax →
     Γ ⊢[l+1] .univ l
 
   | el {Γ A l} :
@@ -134,7 +135,7 @@ inductive EqTp : Ctx χ → Nat → Expr χ → Expr χ → Prop
 
   -- Reductions
   | el_code {Γ A l} :
-    l < univMax →
+    l < E.uMax →
     Γ ⊢[l] A →
     Γ ⊢[l] .el (.code A) ≡ A
 
@@ -214,7 +215,7 @@ inductive WfTm : Ctx χ → Nat → Expr χ → Expr χ → Prop
     Γ ⊢[l'] .idRec t M r u h : M.subst (.snoc u.toSb h)
 
   | code {Γ A l} :
-    l < univMax →
+    l < E.uMax →
     Γ ⊢[l] A →
     Γ ⊢[l+1] .code A : .univ l
 
@@ -269,7 +270,7 @@ inductive EqTm : Ctx χ → Nat → Expr χ → Expr χ → Expr χ → Prop
     Γ ⊢[l'] .idRec t M r u h ≡ .idRec t' M' r' u' h' : M.subst (.snoc u.toSb h)
 
   | cong_code {Γ A A' l} :
-    l < univMax →
+    l < E.uMax →
     Γ ⊢[l] A ≡ A' →
     Γ ⊢[l+1] .code A ≡ .code A' : .univ l
 

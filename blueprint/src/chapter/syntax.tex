@@ -24,12 +24,13 @@ By contrast, \texttt{cong\_lam'} is retained as a primitive constructor (to avoi
 \texttt{SubstProof.subst\_all}) because body congruence is independent: a
 \texttt{Bool}-tagged $\Pi$ model using \texttt{isBvar0} separates $\lambda x.\,x$ from
 $\lambda x.\,\mathrm{code}(\mathrm{el}\,x)$, propagating the tag across $\eta$-applications
-\texttt{.app B (f.subst Expr.wk) (.bvar 0)} so \texttt{lam\_app'} holds.
+\texttt{.app (B.subst (Expr.up Expr.wk)) (f.subst Expr.wk) (.bvar 0)} so \texttt{lam\_app'} holds.
 Its domain-congruence premises follow from body congruence together with $\eta$, $\beta$,
 and binder conversion.
-Additionally, the redundant third premise of the 2-premise \texttt{EqCtx.snoc} in
-\texttt{HoTTLean/Syntax/EqCtx.lean} is dropped by proving both directions simultaneously in
-\texttt{EqCtx.wf\_sb\_pair} (deriving \texttt{EqCtx.wf\_sb} and \texttt{EqCtx.wf\_right}).
+Additionally, the redundant third premise of \texttt{EqCtx.snoc} in
+\texttt{HoTTLean/Syntax/EqCtx.lean} is dropped (leaving a 2-premise rule) by proving both
+directions simultaneously in \texttt{EqCtx.wf\_sb\_pair} (deriving \texttt{EqCtx.wf\_sb} and
+\texttt{EqCtx.wf\_right}).
 
 \paragraph{Redundant universe-level annotations removed (\texttt{\#119}).}
 In \texttt{HoTTLean/Syntax/Basic.lean}, all 18 redundant universe-level annotations are removed
@@ -45,12 +46,29 @@ Accordingly, \texttt{EqTp.inv\_pi} and \texttt{EqTp.inv\_sigma} (and the corresp
 while smart constructors and value relations for \texttt{app}, \texttt{fst}, and \texttt{snd}
 take the codomain well-formedness premise because $\max(l, l')$ alone does not determine $l'$
 when $l' \le l$.
-In the semantics over $\pi$-clans, \texttt{Model/*/Interpretation.lean} invokes
-\texttt{synthLvl.go} on \texttt{ExtSeq.lvls}; in the typechecker, \texttt{Evaluate.lean} and
-\texttt{Typechecker/Synth.lean} thread context levels via \texttt{Clos.of\_expr} and
-\texttt{synthLvl.go} while keeping the internal \texttt{Val} and \texttt{Neut} constructors
-level-annotated so \texttt{Equate.lean} (\texttt{equateNeutTm}) remains completely
-\texttt{sorry}-free.
+In the semantics, \texttt{Model/\{Unstructured,Structured\}/Interpretation.lean} are the
+$\pi$-clan layers and \texttt{Model/Natural/Interpretation.lean} is the legacy natural-model
+layer; all three invoke \texttt{synthLvl.go} on \texttt{ExtSeq.lvls}. In the typechecker,
+\texttt{Evaluate.lean} and \texttt{Typechecker/Synth.lean} thread context levels via
+\texttt{Clos.of\_expr} and \texttt{synthLvl.go} while keeping the internal \texttt{Val} and
+\texttt{Neut} constructors level-annotated so \texttt{Equate.lean} (\texttt{equateNeutTm})
+remains completely \texttt{sorry}-free.
+
+\paragraph{External universe polymorphism (\texttt{\#143}).}
+The deeply embedded \texttt{SynthLean.Expr} constructors remain unchanged without internal
+universe variables. The hardcoded global constant \texttt{univMax := 3} is removed from
+\texttt{HoTTLean/Syntax/Typing.lean} and replaced by: (i) the computable operation
+\texttt{Expr.univMax : Expr $\chi$ $\to$ Nat} in \texttt{HoTTLean/Syntax/Autosubst.lean}
+returning the minimal universe bound covering an expression, and (ii) the per-environment field
+\texttt{Axioms.uMax : Nat} carried by \texttt{Axioms $\chi$} (with \texttt{E.uMax} used in
+\texttt{WfTp.univ}, \texttt{EqTp.el\_code}, \texttt{WfTm.code}, and \texttt{EqTm.cong\_code}).
+In the frontend, universe-polymorphic declarations \texttt{def name.\{u$_1$, \dots\}} and
+\texttt{axiom name.\{u$_1$, \dots\}} compile into genuine external schematic Lean functions
+\texttt{(u$_1$ \dots : Nat) $\to$ CheckedDef (E u$_1$ \dots)} and
+\texttt{(u$_1$ \dots : Nat) $\to$ CheckedAx (E u$_1$ \dots)} with no linear constraint
+hypotheses, replacing the monomorphic prelude duplicates \texttt{Identity.rfl$_0$/$_1$},
+\texttt{symm$_0$/$_1$}, \texttt{trans$_0$/$_1$}, and \texttt{sorryAx$_0$/$_1$/$_2$} with
+universe-polymorphic schemas.
 
 \textbf{The Context Rules}
 \[

@@ -274,23 +274,24 @@ theorem mem_ofCtx_snoc {Γ A l sΓ'} :
 
 section
 
-variable (slen : univMax ≤ s.length)
+
 
 /-- `I` is a well-formed interpretation of the axiom environment `E`. -/
-structure Wf (I : Interpretation χ s) (E : Axioms χ) : Prop where
+structure Wf (I : Interpretation χ s) (E : Axioms χ) (slen : E.uMax ≤ s.length) : Prop where
   ax {c Al} (Ec : E c = some Al) :
-    ∃ sc, I.ax c Al.1.2 = some sc ∧
+    ∃ (hle : Al.1.2 ≤ E.uMax), ∃ sc, I.ax c Al.1.2 = some sc ∧
     ∃ sA : (𝟭_ 𝒞) ⟶ s[Al.1.2].Ty,
       sA ∈ I.ofType s.nilCObj Al.1.2 Al.1.1 ∧
       sc ≫ s[Al.1.2].tp = sA
 
-theorem Wf.toUnstructured {I : Interpretation χ s} {E : Axioms χ} (h : I.Wf slen E) :
-    I.toUnstructured.Wf slen E :=
+theorem Wf.toUnstructured {I : Interpretation χ s} {E : Axioms χ} {slen : E.uMax ≤ s.length}
+    (h : I.Wf E slen) :
+    I.toUnstructured.Wf E slen :=
   ⟨h.ax⟩
 
-theorem Wf.ofUnstructured {I : Interpretation χ s} {E : Axioms χ}
-    (h : I.toUnstructured.Wf slen E) :
-    I.Wf slen E :=
+theorem Wf.ofUnstructured {I : Interpretation χ s} {E : Axioms χ} {slen : E.uMax ≤ s.length}
+    (h : I.toUnstructured.Wf E slen) :
+    I.Wf E slen :=
   ⟨h.ax⟩
 
 end
@@ -312,7 +313,7 @@ abbrev EqTmIH (Γ : Ctx χ) (l : Nat) (A t u : Expr χ) : Prop :=
 
 section
 
-variable {I} {E : Axioms χ} {slen : univMax ≤ s.length} [Iwf : Fact (I.Wf slen E)]
+variable {I} {E : Axioms χ} {slen : E.uMax ≤ s.length} [Iwf : Fact (I.Wf E slen)]
 include Iwf
 
 theorem ofType_ofTerm_sound :
@@ -321,7 +322,7 @@ theorem ofType_ofTerm_sound :
     (∀ {Γ l A B}, (Aeq : E ∣ Γ ⊢[l] A ≡ B) → I.EqTpIH Γ l A B) ∧
     (∀ {Γ l A t}, (twf : E ∣ Γ ⊢[l] t : A) → I.WfTmIH Γ l A t) ∧
     (∀ {Γ l A t u}, (teq : E ∣ Γ ⊢[l] t ≡ u : A) → I.EqTmIH Γ l A t u) := by
-  have : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  have : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   exact UnstructuredUniverse.Interpretation.ofType_ofTerm_sound (I := I.toUnstructured)
 
 /-! ## Interpretation API -/
@@ -330,50 +331,50 @@ variable {Γ : Ctx χ} {A B t u : Expr χ} {l : Nat}
 
 /-- Given `Γ` s.t. `WfCtx E Γ`, return `⟦Γ⟧`. -/
 def interpCtx (H : WfCtx E Γ) : s.CObj :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpCtx (I := I.toUnstructured) H
 
 @[simp]
 theorem interpCtx_mem (H : WfCtx E Γ) : I.interpCtx H ∈ I.ofCtx Γ :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpCtx_mem (I := I.toUnstructured) H
 
 /-- Given `Γ, l, A` s.t. `E ∣ Γ ⊢[l] A`, return `⟦A⟧_⟦Γ⟧`. -/
 def interpTy (H : E ∣ Γ ⊢[l] A) :
     (I.interpCtx H.wf_ctx |>.1) ⟶ (s[l]'(H.lt_slen (s := s.toUnstructured) slen)).Ty :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpTy (I := I.toUnstructured) H
 
 @[simp]
 theorem interpTy_mem (H : E ∣ Γ ⊢[l] A) : I.interpTy H ∈ I.ofType _ l A :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpTy_mem (I := I.toUnstructured) H
 
 theorem interpTy_eq (H : E ∣ Γ ⊢[l] A ≡ B) :
     I.interpTy H.wf_left = I.interpTy H.wf_right :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpTy_eq (I := I.toUnstructured) H
 
 /-- Given `Γ, l, t, A` s.t. `E ∣ Γ ⊢[l] t : A`, return `⟦t⟧_⟦Γ⟧`. -/
 def interpTm (H : E ∣ Γ ⊢[l] t : A) :
     (I.interpCtx H.wf_ctx |>.1) ⟶ (s[l]'(H.lt_slen (s := s.toUnstructured) slen)).Tm :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpTm (I := I.toUnstructured) H
 
 @[simp]
 theorem interpTm_mem (H : E ∣ Γ ⊢[l] t : A) : I.interpTm H ∈ I.ofTerm _ l t :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpTm_mem (I := I.toUnstructured) H
 
 @[simp]
 theorem interpTm_tp (H : E ∣ Γ ⊢[l] t : A) :
     I.interpTm H ≫ (s[l]'(H.lt_slen (s := s.toUnstructured) slen)).tp = I.interpTy H.wf_tp :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpTm_tp (I := I.toUnstructured) H
 
 theorem interpTm_eq (H : E ∣ Γ ⊢[l] t ≡ u : A) :
     I.interpTm H.wf_left = I.interpTm H.wf_right :=
-  letI : Fact (I.toUnstructured.Wf slen E) := ⟨Iwf.out.toUnstructured⟩
+  letI : Fact (I.toUnstructured.Wf E slen) := ⟨Iwf.out.toUnstructured⟩
   UnstructuredUniverse.Interpretation.interpTm_eq (I := I.toUnstructured) H
 
 end

@@ -15,28 +15,28 @@ variable {χ : Type*} {E : Axioms χ} {Θ Δ Γ : Ctx χ}
 
 attribute [local grind cases] Lookup in
 theorem le_univMax_all :
-    (∀ {Γ}, WfCtx E Γ → ∀ {A i l}, Lookup Γ i A l → l ≤ univMax) ∧
-    (∀ {Γ l A}, E ∣ Γ ⊢[l] A → l ≤ univMax) ∧
-    (∀ {Γ l A B}, E ∣ Γ ⊢[l] A ≡ B → l ≤ univMax) ∧
-    (∀ {Γ l A t}, E ∣ Γ ⊢[l] t : A → l ≤ univMax) ∧
-    (∀ {Γ l A t u}, E ∣ Γ ⊢[l] t ≡ u : A → l ≤ univMax) := by
+    (∀ {Γ}, WfCtx E Γ → ∀ {A i l}, Lookup Γ i A l → l ≤ E.uMax) ∧
+    (∀ {Γ l A}, E ∣ Γ ⊢[l] A → l ≤ E.uMax) ∧
+    (∀ {Γ l A B}, E ∣ Γ ⊢[l] A ≡ B → l ≤ E.uMax) ∧
+    (∀ {Γ l A t}, E ∣ Γ ⊢[l] t : A → l ≤ E.uMax) ∧
+    (∀ {Γ l A t u}, E ∣ Γ ⊢[l] t ≡ u : A → l ≤ E.uMax) := by
   mutual_induction WfCtx
   -- I ❤ grind and omega
   all_goals first | omega | try grind
 
-theorem WfCtx.le_univMax_of_lookup : WfCtx E Γ → Lookup Γ i A l → l ≤ univMax :=
+theorem WfCtx.le_univMax_of_lookup : WfCtx E Γ → Lookup Γ i A l → l ≤ E.uMax :=
   fun h h' => le_univMax_all.1 h h'
 
-theorem EqTp.le_univMax : E ∣ Γ ⊢[l] A ≡ B → l ≤ univMax :=
+theorem EqTp.le_univMax : E ∣ Γ ⊢[l] A ≡ B → l ≤ E.uMax :=
   le_univMax_all.2.2.1
 
-theorem WfTp.le_univMax : E ∣ Γ ⊢[l] A → l ≤ univMax :=
+theorem WfTp.le_univMax : E ∣ Γ ⊢[l] A → l ≤ E.uMax :=
   le_univMax_all.2.1
 
-theorem WfTm.le_univMax : E ∣ Γ ⊢[l] t : A → l ≤ univMax :=
+theorem WfTm.le_univMax : E ∣ Γ ⊢[l] t : A → l ≤ E.uMax :=
   le_univMax_all.2.2.2.1
 
-theorem EqTm.le_univMax : E ∣ Γ ⊢[l] t ≡ u : A → l ≤ univMax :=
+theorem EqTm.le_univMax : E ∣ Γ ⊢[l] t ≡ u : A → l ≤ E.uMax :=
   le_univMax_all.2.2.2.2
 
 /-! ## Admissibility of renaming -/
@@ -98,7 +98,7 @@ theorem rename_all :
   -- Cases that don't go through by `grind_cases`.
   case ax p _ Ec _ _ ihA _ _ Δ ξ =>
     have := ihA Δ ξ
-    simp only [Expr.rename_eq_subst_ofRen, Expr.subst_of_isClosed _ p.2.1] at this ⊢
+    simp only [Expr.rename_eq_subst_ofRen, Expr.subst_of_isClosed _ p.2] at this ⊢
     apply WfTm.ax Δ Ec this
   case bvar ξ => apply WfTm.bvar _ (ξ.lookup _) <;> assumption
   case fst' =>
@@ -801,11 +801,11 @@ theorem subst_all :
     constructor
     . introv σ
       have := ihA.1 σ
-      simp only [Expr.subst_of_isClosed _ p.2.1] at this ⊢
+      simp only [Expr.subst_of_isClosed _ p.2] at this ⊢
       apply WfTm.ax σ.wf_dom Ec this
     . introv eq
       have := ihA.1 eq.wf_left
-      simp [Expr.subst_of_isClosed _ p.2.1] at this ⊢
+      simp [Expr.subst_of_isClosed _ p.2] at this ⊢
       apply EqTm.refl_tm <| WfTm.ax eq.wf_dom Ec this
   case bvar => grind [EqSb.lookup, WfSb.lookup]
   case pi' => grind [WfTp.pi', EqTp.cong_pi']
@@ -1054,6 +1054,6 @@ theorem Axioms.Wf.atCtx {c Al} : E.Wf → WfCtx E Γ → E c = some Al → E ∣
   . exact E Ec
   . rename_i ih
     rcases Γwf with _ | ⟨Γwf, A⟩
-    simpa [Expr.subst_of_isClosed _ Al.2.1] using (ih Γwf).subst (SubstProof.wfSb_wk Γwf A)
+    simpa [Expr.subst_of_isClosed _ Al.2] using (ih Γwf).subst (SubstProof.wfSb_wk Γwf A)
 
 end SynthLean

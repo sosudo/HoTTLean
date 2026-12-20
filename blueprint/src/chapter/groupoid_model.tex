@@ -1258,5 +1258,7 @@ and rebuild the required fibration by exponentiation in the slice.
   $\mathsf{U.lift}.\{i, 4\}$ for $i = 0, 1, 2$ yields the four-level sequence
   $\mathsf{liftSeq} : \mathsf{UHomSeq}\,\mathsf{Grpd.SplitIsofibration}.\{4, 4\}$
   equipped with \texttt{PiSeq}, \texttt{SigSeq}, and coherent \texttt{IdSeq}
-  structures.
+  structures. Because Lean~4 universe levels are not first-class natural numbers,
+  $\mathsf{liftSeq}$ is a finite height-$3$ witness in $\mathsf{Grpd}.\{4, 4\}$
+  modeling all contexts and derivations with $E.\mathsf{uMax} \le 3$.
 \end{defn}

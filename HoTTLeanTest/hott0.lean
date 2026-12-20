@@ -17,7 +17,7 @@ hott0 def isEquiv₀₀ {A B : Type} (f : A → B) : Type :=
 
 hott0 def happly {A : Type} {B : A → Type} {f g : (a : A) → B a} :
     Identity f g → (a : A) → Identity (f a) (g a) :=
-  fun h _ => h.rec .rfl₀
+  fun h _ => h.rec .rfl
 
 hott0
   /-- HoTT book, Axiom 2.9.3. -/
@@ -45,7 +45,7 @@ hott0 def transport₀ {A B : Type} (h : Identity A B) (a : A) : B :=
   h.rec a
 
 hott0 def isEquiv₀₀_transport₀ {A B : Type} (h : Identity A B) : isEquiv₀₀ (transport₀ h) :=
-  h.rec ⟨fun a => a, fun a => a, fun _ => .rfl₀, fun _ => .rfl₀⟩
+  h.rec ⟨fun a => a, fun a => a, fun _ => .rfl, fun _ => .rfl⟩
 
 hott0 def Identity.toEquiv₀₀ {A B : Type} : Identity A B → Σ (f : A → B), isEquiv₀₀ f :=
   fun h => ⟨transport₀ h, isEquiv₀₀_transport₀ h⟩

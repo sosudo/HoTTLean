@@ -13,13 +13,130 @@ open Qq
 -- Qq bug: shadowing by `u : Q(Expr)` below causes 'unbound level param' errors.
 variable {_u : Lean.Level} {χ : Q(Type _u)}
 
+/-- Reduce a `List Nat` expression built from `cons`/`nil`/`TpEnv.toLvls` into its elements
+without unfolding symbolic `Nat` entries. -/
+private partial def evalNatListHead (lvls : Q(List Nat)) :
+    Lean.MetaM (Option ((x : Q(Nat)) × (xs : Q(List Nat)) × Q($lvls = $x :: $xs))) := do
+  match lvls with
+  | ~q($x :: $xs) => return some ⟨x, xs, q(rfl)⟩
+  | _ =>
+    if lvls.isAppOfArity ``TpEnv.toLvls 2 then
+      let args := lvls.getAppArgs
+      let vΓ := args[1]!
+      if vΓ.isAppOfArity ``List.cons 3 then
+        let cargs := vΓ.getAppArgs
+        let hd := cargs[1]!
+        let tl := cargs[2]!
+        if hd.isAppOfArity ``Prod.mk 4 then
+          let xRaw := hd.getAppArgs[3]!
+          let xsRaw := Lean.mkApp2 lvls.getAppFn args[0]! tl
+          have x : Q(Nat) := xRaw
+          have xs : Q(List Nat) := xsRaw
+          have : $lvls =Q $x :: $xs := .unsafeIntro
+          return some ⟨x, xs, q(rfl)⟩
+    let lvls' : Q(List Nat) ← Lean.Meta.whnfCore lvls
+    match lvls' with
+    | ~q($x :: $xs) =>
+      have : $lvls' =Q $lvls := .unsafeIntro
+      return some ⟨x, xs, q(rfl)⟩
+    | _ =>
+      if let some lvls'' ← Lean.Meta.unfoldDefinition? lvls' then
+        let lvls''' : Q(List Nat) ← Lean.Meta.whnfCore lvls''
+        match lvls''' with
+        | ~q($x :: $xs) =>
+          have : $lvls''' =Q $lvls := .unsafeIntro
+          return some ⟨x, xs, q(rfl)⟩
+        | _ => return none
+      else return none
+
+private partial def evalNatListGetDGo (cur : Q(List Nat)) (n : Nat) (lit : Q(Nat)) :
+    Lean.MetaM ((r : Q(Nat)) × Q(($cur)[$lit]?.getD default = $r)) := do
+  match ← evalNatListHead cur with
+  | some ⟨x, xs, h⟩ =>
+    match n with
+    | 0 =>
+      have : $lit =Q 0 := .unsafeIntro
+      let ⟨r, hr⟩ ← simplifyNat x
+      let h0 : Q(($cur)[0]?.getD default = $x) :=
+        q(congrArg (fun l : List Nat => l[0]?.getD default) $h)
+      return ⟨r, q(($h0).trans $hr)⟩
+    | n' + 1 =>
+      let lit' : Lean.Expr := Lean.mkNatLit n'
+      let ⟨r, hr⟩ ← evalNatListGetDGo xs n' lit'
+      let listNatTy := Lean.mkApp (Lean.mkConst ``List [0]) (Lean.mkConst ``Nat)
+      let lam ← Lean.Meta.withLocalDeclD `l listNatTy fun l => do
+        let elem ← Lean.Meta.mkAppM ``GetElem?.getElem? #[l, lit]
+        let body ← Lean.Meta.mkAppM ``Option.getD #[elem, Lean.mkNatLit 0]
+        Lean.Meta.mkLambdaFVars #[l] body
+      let hs ← Lean.Meta.mkCongrArg lam h
+      let htot ← Lean.Meta.mkEqTrans hs hr
+      return ⟨r, htot⟩
+  | none =>
+    let l : Q(Nat) ← Lean.Meta.whnf q(($cur)[$lit]?.getD default)
+    have : $l =Q ($cur)[$lit]?.getD default := .unsafeIntro
+    return ⟨l, q(rfl)⟩
+
+def evalNatListGetD (lvls : Q(List Nat)) (i : Q(Nat)) :
+    Lean.MetaM ((r : Q(Nat)) × Q(($lvls)[$i]?.getD default = $r)) := do
+  let some idx ← (Lean.Meta.evalNat (← Lean.Meta.whnf i)).run | do
+    let l : Q(Nat) ← Lean.Meta.whnf q(($lvls)[$i]?.getD default)
+    have : $l =Q ($lvls)[$i]?.getD default := .unsafeIntro
+    return ⟨l, q(rfl)⟩
+  let lit : Q(Nat) := Lean.mkNatLit idx
+  have : $i =Q $lit := .unsafeIntro
+  evalNatListGetDGo lvls idx lit
+
 /-- Synthesize the universe level of an expression given the context levels,
-returning a kernel-checkable equality `synthLvl.go lvls e = l`. -/
-private def evalSynthLvl (lvls : Q(List Nat)) (e : Q(Expr $χ)) :
+returning a kernel-checkable equality `synthLvl.go lvls e = l` while preserving
+symbolic `Nat` expressions. -/
+private partial def evalSynthLvl (lvls : Q(List Nat)) (e : Q(Expr $χ)) :
     Lean.MetaM ((l : Q(Nat)) × Q(synthLvl.go $lvls $e = $l)) := do
-  let l : Q(Nat) ← Lean.Meta.whnf q(synthLvl.go $lvls $e)
-  have : $l =Q synthLvl.go $lvls $e := .unsafeIntro
-  return ⟨l, q(rfl)⟩
+  match e with
+  | ~q(.ax _ $A) => evalSynthLvl lvls A
+  | ~q(.bvar $i) =>
+    let ⟨r, hr⟩ ← evalNatListGetD lvls i
+    return ⟨r, hr⟩
+  | ~q(.pi $A $B) | ~q(.sigma $A $B) =>
+    let ⟨k, hk⟩ ← evalSynthLvl lvls A
+    let ⟨k', hk'⟩ ← evalSynthLvl q($k :: $lvls) B
+    let ⟨l, hl⟩ ← simplifyNat q(max $k $k')
+    return ⟨l, q((congr (congrArg max $hk)
+      ((congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hk')).trans $hl)⟩
+  | ~q(.Id $A _ _) => evalSynthLvl lvls A
+  | ~q(.lam $A $b) =>
+    let ⟨k, hk⟩ ← evalSynthLvl lvls A
+    let ⟨k', hk'⟩ ← evalSynthLvl q($k :: $lvls) b
+    let ⟨l, hl⟩ ← simplifyNat q(max $k $k')
+    return ⟨l, q((congr (congrArg max $hk)
+      ((congrArg (fun x => synthLvl.go (x :: $lvls) $b) $hk).trans $hk')).trans $hl)⟩
+  | ~q(.app $B _ $a) =>
+    let ⟨k, hk⟩ ← evalSynthLvl lvls a
+    let ⟨l, hl⟩ ← evalSynthLvl q($k :: $lvls) B
+    return ⟨l, q((congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hl)⟩
+  | ~q(.pair _ $t $u) =>
+    let ⟨k, hk⟩ ← evalSynthLvl lvls t
+    let ⟨k', hk'⟩ ← evalSynthLvl lvls u
+    let ⟨l, hl⟩ ← simplifyNat q(max $k $k')
+    return ⟨l, q((congr (congrArg max $hk) $hk').trans $hl)⟩
+  | ~q(.fst $A _ _) => evalSynthLvl lvls A
+  | ~q(.snd $A $B _) =>
+    let ⟨k, hk⟩ ← evalSynthLvl lvls A
+    let ⟨l, hl⟩ ← evalSynthLvl q($k :: $lvls) B
+    return ⟨l, q((congrArg (fun x => synthLvl.go (x :: $lvls) $B) $hk).trans $hl)⟩
+  | ~q(.refl $t) => evalSynthLvl lvls t
+  | ~q(.idRec _ _ $r _ _) => evalSynthLvl lvls r
+  | ~q(.univ $n) => simplifyNat q($n + 1)
+  | ~q(.el $a) =>
+    let ⟨k, hk⟩ ← evalSynthLvl lvls a
+    let ⟨l, hl⟩ ← simplifyNat q($k - 1)
+    return ⟨l, q((congrArg (· - 1) $hk).trans $hl)⟩
+  | ~q(.code $A) =>
+    let ⟨k, hk⟩ ← evalSynthLvl lvls A
+    let ⟨l, hl⟩ ← simplifyNat q($k + 1)
+    return ⟨l, q((congrArg (· + 1) $hk).trans $hl)⟩
+  | _ =>
+    let ⟨l, hl⟩ ← simplifyNat q(synthLvl.go $lvls $e)
+    return ⟨l, hl⟩
 
 private theorem inv_fst_full {χ : Type _} {E : Axioms χ} {Γ : Ctx χ} {A B C p : Expr χ} {l : ℕ} :
     E ∣ Γ ⊢[l] .fst A B p : C →
@@ -146,7 +263,7 @@ partial def evalTm (env : Q(List (Val $χ))) (lvls : Q(List Nat)) (t' : Q(Expr $
       subst_vars
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
       apply ValEqTm.neut_tm this
-      simp +zetaDelta only [Expr.subst, Expr.subst_of_isClosed _ Al.2.1] at this ⊢
+      simp +zetaDelta only [Expr.subst, Expr.subst_of_isClosed _ Al.2] at this ⊢
       apply NeutEqTm.ax env.wf_dom Ec this
     )⟩
   | ~q(.bvar $i) => do
@@ -459,9 +576,9 @@ partial def evalNeutTm (env : Q(List (Val $χ))) (nt : Q(Neut $χ)) :
       subst_vars
       apply ValEqTm.conv_tm _ (eqt.subst env.wf_sb).symm_tm
       apply ValEqTm.conv_tp _ (eq.subst env.wf_sb).symm_tp
-      simp only [Expr.subst, Expr.subst_of_isClosed _ Al.2.1]
+      simp only [Expr.subst, Expr.subst_of_isClosed _ Al.2]
       refine have h := ?_; ValEqTm.neut_tm h (.ax env.wf_dom Ec h)
-      simpa [Expr.subst_of_isClosed _ Al.2.1] using $vApost env vA
+      simpa [Expr.subst_of_isClosed _ Al.2] using $vApost env vA
     )⟩
   | ~q(.bvar $i) =>
     let v : Q(Option (Val $χ)) ← Lean.Meta.whnf q($env[($env).length - $i - 1]?)

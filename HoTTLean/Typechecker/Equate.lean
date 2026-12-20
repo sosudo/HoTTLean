@@ -29,6 +29,8 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       introv _ vT vU
       have ⟨_, _, _, vA, vB, eq⟩ := vT.inv_pi
       have ⟨_, _, _, vA', vB', eq'⟩ := vU.inv_pi
+      have hkm : $k = $m := $keq
+      have hkm' : $k' = $m' := $keq'
       subst_vars
       refine eq.trans_tp ?_ |>.trans_tp eq'.symm_tp
       have Aeq := $Aeq rfl vA vA'
@@ -48,6 +50,8 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       introv _ vT vU
       have ⟨_, _, _, vA, vB, eq⟩ := vT.inv_sigma
       have ⟨_, _, _, vA', vB', eq'⟩ := vU.inv_sigma
+      have hkm : $k = $m := $keq
+      have hkm' : $k' = $m' := $keq'
       subst_vars
       refine eq.trans_tp ?_ |>.trans_tp eq'.symm_tp
       have Aeq := $Aeq rfl vA vA'
@@ -65,6 +69,7 @@ partial def equateTp (d : Q(Nat)) (l : Q(Nat)) (vT' vU' : Q(Val $χ)) :
       introv _ vT vU
       have ⟨_, _, _, _, vA, va, vb, eq⟩ := vT.inv_Id
       have ⟨_, _, _, _, vA', va', vb', eq'⟩ := vU.inv_Id
+      have hkm : $k = $m := $keq
       subst_vars
       apply eq.trans_tp _ |>.trans_tp eq'.symm_tp
       have Aeq := $Aeq rfl vA vA'

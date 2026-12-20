@@ -21,14 +21,14 @@ unitt #print u -- Prints `axiom u : Unit`
 #print u -- Prints `def u : CheckedAx (Axioms.empty.snoc Unit) := …`
 
 unitt def uniq_fn {A : Type} (f g : A → Unit) : Identity f g := by
-  apply funext; intro; exact (uniq_u _).trans₀ (uniq_u _).symm₀
+  apply funext; intro; exact (uniq_u _).trans (uniq_u _).symm
 
 /-! ## Interpretation -/
 
 open SynthLean
 open CategoryTheory ChosenTerminal Model StructuredUniverse GroupoidModel
 
-theorem slen : univMax ≤ liftSeq.length := by decide
+theorem slen : Unit.snocAxioms.uMax ≤ liftSeq.length := by decide
 
 def Groupoid.asTy (G : Type 0) [Groupoid.{0, 0} G] : (𝟭_ Ctx.{4}) ⟶ liftSeq[0].Ty :=
   toCoreAsSmallEquiv.symm ((Functor.const _).obj (Grpd.of G))
@@ -48,18 +48,19 @@ def I : Interpretation Lean.Name liftSeq where
     | ``Unit, 1, _ => some sUnit'
     | _, _, _ => none
 
-theorem I_wf : I.Wf slen Unit.snocAxioms where
+theorem I_wf : I.Wf Unit.snocAxioms slen where
   ax := by
     intro _ _ Ec
     unfold CheckedAx.snocAxioms Axioms.snoc at Ec
+    dsimp only at Ec
     split_ifs at Ec <;> cases Ec
-    refine ⟨sUnit', ?_, sUnit' ≫ liftSeq[1].tp, ?_, rfl⟩
+    refine ⟨by decide, sUnit', ?_, sUnit' ≫ liftSeq[1].tp, ?_, rfl⟩
     · subst_vars
       rfl
     · subst_vars
       exact I.mem_ofType_univ.2 ⟨rfl, sUnit'_tp⟩
 
-instance : Fact (I.Wf slen Unit.snocAxioms) := ⟨I_wf⟩
+instance : Fact (I.Wf Unit.snocAxioms slen) := ⟨I_wf⟩
 
 example : I.interpTm Unit.wf_val = sUnit' := by
   have hmem : I.interpTm Unit.wf_val ∈ I.ofTerm _ Unit.l Unit.val :=

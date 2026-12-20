@@ -17,127 +17,350 @@ def envDiff (old new : Environment) : Array ConstantInfo := Id.run do
     ret := ret.push i
   return ret
 
-/-- Find axioms used by the given constant in the given environment,
-and return them as an axiom environment.
-Assumes that all such axioms are present in the ambient environment
-as definitions of type `CheckedAx _` under the same name. -/
-def computeAxioms (thyEnv : Environment) (constNm : Name) :
+/-- Compute the `uMax` bound of an `Axioms` expression without unfolding `max`. -/
+partial def getAxiomsUMax (E : Q(Axioms Name)) : MetaM Q(Nat) := do
+  match viewAxioms E with
+  | .empty u _ =>
+    let ⟨u', _⟩ ← simplifyNat u
+    return u'
+  | .snoc E' _ _ _ _ _ => getAxiomsUMax E'
+  | .withUMax E' u _ =>
+    let u' ← getAxiomsUMax E'
+    let ⟨r, _⟩ ← simplifyNat q(max $u' $u)
+    return r
+  | .other =>
+    if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
+      let E' : Q(Axioms Name) ← Lean.Meta.unfoldDefinition E
+      have : $E' =Q $E := .unsafeIntro
+      getAxiomsUMax E'
+    else
+      return q(($E).uMax)
+
+/-- Compute a sufficient `uMax` bound for a translated `SynthLean.Expr`,
+handling `CheckedDef.val` and `CheckedAx.val` via their `Axioms.uMax`. -/
+partial def exprUnivMax (e : Q(Expr Name)) : MetaM Q(Nat) := do
+  match e with
+  | ~q(.univ $l) =>
+    let ⟨r, _⟩ ← simplifyNat q($l + 1); return r
+  | ~q(.code $A) =>
+    let u ← exprUnivMax A
+    let ⟨r, _⟩ ← simplifyNat q($u + 1); return r
+  | ~q(.ax _ $A) | ~q(.el $A) | ~q(.refl $A) => exprUnivMax A
+  | ~q(.bvar _) => return q(0)
+  | ~q(.pi $A $B) | ~q(.sigma $A $B) | ~q(.lam $A $B) =>
+    let u₁ ← exprUnivMax A
+    let u₂ ← exprUnivMax B
+    let ⟨r, _⟩ ← simplifyNat q(max $u₁ $u₂); return r
+  | ~q(.app $B $f $a) | ~q(.pair $B $f $a) | ~q(.fst $B $f $a) | ~q(.snd $B $f $a)
+  | ~q(.Id $B $f $a) =>
+    let u₁ ← exprUnivMax B
+    let u₂ ← exprUnivMax f
+    let u₃ ← exprUnivMax a
+    let ⟨r₁, _⟩ ← simplifyNat q(max $u₂ $u₃)
+    let ⟨r, _⟩ ← simplifyNat q(max $u₁ $r₁); return r
+  | ~q(.idRec $t $M $r $u $h) =>
+    let mut acc ← exprUnivMax t
+    for x in #[M, r, u, h] do
+      let ux ← exprUnivMax x
+      let ⟨m, _⟩ ← simplifyNat q(max $acc $ux)
+      acc := m
+    return acc
+  | ~q(@CheckedDef.val _ $E' _) =>
+    getAxiomsUMax E'
+  | ~q(@CheckedAx.val _ $E' $ax) =>
+    let u₁ ← getAxiomsUMax E'
+    let axL : Q(Nat) ← match ← reduceAxProj? q(($ax).l) with
+      | some lE => pure lE
+      | none => pure q(($ax).l)
+    let ⟨r, _⟩ ← simplifyNat q(max $u₁ $axL)
+    return r
+  | _ => return q(0)
+
+private partial def peelPolyName (cur : Lean.Expr) (acc : List Lean.Expr) :
+    MetaM (Option (Name × List Lean.Expr)) := do
+  if cur.isAppOfArity ``Lean.Name.mkNum 2 then
+    let args := cur.getAppArgs
+    peelPolyName args[0]! (args[1]! :: acc)
+  else if cur.isAppOfArity ``Lean.Name.num 2 then
+    let args := cur.getAppArgs
+    peelPolyName args[0]! (args[1]! :: acc)
+  else
+    try
+      let base ← unsafe Lean.Meta.evalExpr Name q(Name) cur
+      return some (base, acc)
+    catch _ =>
+      return none
+
+/-- Reconstruct a `CheckedAx` term from an axiom entry name (such as `sorryAx` or a
+polymorphic/monomorphic user axiom). -/
+private def axExprOfName (c : Lean.Expr) : MetaM (Option Lean.Expr) := do
+  let some (base, args) ← peelPolyName c [] | return none
+  if base == `sorryAx && args.length == 1 then
+    return some (mkApp (.const `SynthLean.sorryAx []) args[0]!)
+  if (← getEnv).contains base then
+    return some (mkAppN (.const base []) args.toArray)
+  return none
+
+private partial def collectAxDepsFromAxioms (E : Q(Axioms Name)) (acc : Array Lean.Expr)
+    (uMax : Q(Nat)) : MetaM (Array Lean.Expr × Q(Nat)) := do
+  match viewAxioms E with
+  | .empty u _ =>
+    let ⟨m, _⟩ ← simplifyNat q(max $uMax $u)
+    return (acc, m)
+  | .withUMax E' u _ =>
+    let ⟨m, _⟩ ← simplifyNat q(max $uMax $u)
+    collectAxDepsFromAxioms E' acc m
+  | .snoc E' _ c _ _ _ =>
+    let (acc, uMax) ← collectAxDepsFromAxioms E' acc uMax
+    if let some ax ← axExprOfName c then
+      let acc := if acc.any (fun x => x == ax) then acc else acc.push ax
+      return (acc, uMax)
+    return (acc, uMax)
+  | .other =>
+    if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
+      let E' : Q(Axioms Name) ← Lean.Meta.unfoldDefinition E
+      have : $E' =Q $E := .unsafeIntro
+      collectAxDepsFromAxioms E' acc uMax
+    else
+      return (acc, uMax)
+
+/-- Collect all `CheckedAx` terms referenced (directly or transitively through `CheckedDef`
+and `CheckedAx` environments) in a translated `SynthLean.Expr`, in dependency order. -/
+private partial def collectAxDeps (e : Lean.Expr) (acc : Array Lean.Expr)
+    (uMax : Q(Nat)) : MetaM (Array Lean.Expr × Q(Nat)) := do
+  if e.isAppOfArity ``CheckedDef.val 3 then
+    let args := e.getAppArgs
+    let axE : Q(Axioms Name) := args[1]!
+    return ← collectAxDepsFromAxioms axE acc uMax
+  if e.isAppOfArity ``CheckedAx.val 3 then
+    let args := e.getAppArgs
+    let axE : Q(Axioms Name) := args[1]!
+    let ax := args[2]!
+    let (acc, uMax) ← collectAxDepsFromAxioms axE acc uMax
+    let acc := if acc.any (fun x => x == ax) then acc else acc.push ax
+    return (acc, uMax)
+  if e.isAppOfArity ``Expr.ax 3 then
+    let args := e.getAppArgs
+    let c := args[1]!
+    let A := args[2]!
+    let (acc, uMax) ← collectAxDeps A acc uMax
+    if let some ax ← axExprOfName c then
+      let acc := if acc.any (fun x => x == ax) then acc else acc.push ax
+      return (acc, uMax)
+    return (acc, uMax)
+  match e with
+  | .app f a =>
+    let (acc, uMax) ← collectAxDeps f acc uMax
+    collectAxDeps a acc uMax
+  | _ => return (acc, uMax)
+
+/-- Prove compatibility `∀ p, E c = some p → p.val = (A, l)` when `c` may collide
+with an incomparable symbolic instantiation of the same polymorphic axiom schema. -/
+private partial def proveSnocCompat (E : Q(Axioms Name)) (c : Q(Name))
+    (A : Q(Expr Name)) (l : Q(Nat)) :
+    MetaM (Option Q(∀ p, $E $c = some p → p.val = ($A, $l))) := do
+  match viewAxioms E with
+  | .empty _ _ =>
+    return some q(fun _ hp => nomatch hp)
+  | .withUMax E' _ _ =>
+    match ← proveSnocCompat E' c A l with
+    | some pf => return some q($pf)
+    | none => return none
+  | .snoc E' l' c' A' A'_cl _ =>
+    let some htail ← proveSnocCompat E' c A l | return none
+    let some hhead ← proveCompatEq c c' A' A l' l | return none
+    return some q(fun p hp =>
+      by_cases (p := $c = $c')
+        (fun h =>
+          have h1 : some (⟨($A', $l'), $A'_cl⟩ : { Al : Expr Name × Nat // Al.1.isClosed }) =
+            some p := (ite_eq_left h).symm.trans hp
+          have h2 : ($A', $l') = p.val := congrArg Subtype.val (Option.some.inj h1)
+          have h3 := $hhead h
+          h2.symm.trans (Prod.ext h3.1 h3.2))
+        (fun h => $htail p ((ite_eq_right h).symm.trans hp)))
+  | .other =>
+    if E.isAppOfArity ``CheckedAx.snocAxioms 3 then
+      let E' : Q(Axioms Name) ← Lean.Meta.unfoldDefinition E
+      have : $E' =Q $E := .unsafeIntro
+      match ← proveSnocCompat E' c A l with
+      | some pf => return some q($pf)
+      | none => return none
+    return none
+
+/-- Extract canonical `(l, name, tp)` from a `CheckedAx` expression without unfolding
+symbolic `max`, `+ 1`, or `Expr` subterms. -/
+private def reduceAxFields (obj : Lean.Expr) :
+    MetaM (Option (Lean.Expr × Lean.Expr × Lean.Expr)) := do
+  let some s ← Lean.Meta.unfoldDefinition? obj | return none
+  let s ← Lean.Meta.whnfCore s
+  if s.isAppOfArity ``CheckedAx.mk 8 then
+    let args := s.getAppArgs
+    return some (args[4]!, args[2]!, args[5]!)
+  return none
+
+/-- Build the axiom environment `E` (and proof `E.Wf`) for a translated type `T`
+and optional translated value `t`, computing `E.uMax` automatically from `l`, `T`, `t`,
+and all referenced axioms/definitions. -/
+def computeAxioms (l : Q(Nat)) (T : Q(Expr Name)) (t : Option Q(Expr Name)) :
     MetaM ((E : Q(Axioms Name)) × Q(($E).Wf)) := do
-  let axioms ← withEnv thyEnv <| collectAxioms constNm
-  -- The output includes `constNm` if it is itself an axiom.
-  let axioms := axioms.filter (· != constNm)
-  -- Order the axioms by '`a` uses `b`'.
-  let mut axiomAxioms : Std.HashMap Name (Array Name) := {}
-  for axNm in axioms do
-    let axioms ← withEnv thyEnv <| collectAxioms axNm
-    let axioms := axioms.filter (· != axNm)
-    axiomAxioms := axiomAxioms.insert axNm axioms
-  let mut axioms := axioms.qsort (fun a b => axiomAxioms[b]!.contains a)
-  -- HACK: replace `sorryAx` with our universe-monomorphic versions.
-  if let some i := axioms.findIdx? (· == ``sorryAx) then
-    axioms := axioms.set! i `sorryAx₀
-    for i in [1:univMax] do
-      axioms := axioms.push (Name.anonymous.str s!"sorryAx{Nat.subDigitChar i}")
-  let mut E : Q(Axioms Name) := q(.empty _)
-  let mut Ewf : Q(($E).Wf) := q(Axioms.empty_wf _)
-  for axNm in axioms do
-    let axCi ← getConstInfo axNm
-    if !axCi.type.isAppOfArity' ``CheckedAx 2 then
-      throwError "checked axiom '{axNm}' has unexpected type{indentExpr axCi.type}"
-    let #[_, axE] := axCi.type.getAppArgs | throwError "internal error"
+  let uT ← exprUnivMax T
+  let ⟨u0, _⟩ ← simplifyNat q(max $l $uT)
+  let u0 ← match t with
+    | some tv =>
+      let ut ← exprUnivMax tv
+      let ⟨m, _⟩ ← simplifyNat q(max $u0 $ut)
+      pure m
+    | none => pure u0
+  let (axList, uMax) ← collectAxDeps T #[] u0
+  let (axList, uMax) ← match t with
+    | some tv => collectAxDeps tv axList uMax
+    | none => pure (axList, uMax)
+  let mut E : Q(Axioms Name) := q(Axioms.empty Name $uMax)
+  let mut Ewf : Q(($E).Wf) := q(Axioms.empty_wf Name $uMax)
+  for axExpr in axList do
+    let axTpExpr ← Meta.inferType axExpr
+    if !axTpExpr.isAppOfArity' ``CheckedAx 2 then
+      throwError "checked axiom has unexpected type{indentExpr axTpExpr}"
+    let #[_, axE] := axTpExpr.getAppArgs | throwError "internal error"
     have axE : Q(Axioms Name) := axE
-    have ax : Q(CheckedAx $axE) := .const axNm []
-    -- (Aux `have`s work around bugs in Qq elaboration.)
+    have ax : Q(CheckedAx $axE) := axExpr
+    let (axLRaw, axName, axTp) : Q(Nat) × Q(Name) × Q(Expr Name) ←
+      match ← reduceAxFields axExpr with
+      | some (lE, nE, tE) => pure (lE, nE, tE)
+      | none => pure (q(($ax).l), q(($ax).name), q(($ax).tp))
+    have : $axLRaw =Q ($ax).l := .unsafeIntro
+    let ⟨axL, haxL⟩ ← simplifyNat axLRaw
+    have : $axName =Q ($ax).name := .unsafeIntro
+    have : $axTp =Q ($ax).tp := .unsafeIntro
     have E' : Q(Axioms Name) := E
     have Ewf' : Q(($E').Wf) := Ewf
-    let .inr get_name ← lookupAxiom q($E') q(($ax).name) | continue
-    let le ← checkAxiomsLe q($axE) q($E')
-    let E'' : Q(Axioms Name) :=
-      q(($E').snoc ($ax).l ($ax).name ($ax).tp ($ax).wf_tp.le_univMax ($ax).wf_tp.isClosed)
-    let Ewf'' : Q(($E'').Wf) :=
-      q(($Ewf').snoc ($ax).name (($ax).wf_tp.of_axioms_le $le) $get_name)
-    E := E''
-    Ewf := Ewf''
+    let lk ← try
+        some <$> lookupAxiom q($E') axName
+      catch _ =>
+        pure none
+    match lk with
+    | some (.inl _) => continue
+    | some (.inr get_name) =>
+      let le ← checkAxiomsLe q($axE) q($E')
+      let axCl : Q(($axTp).isClosed) := q(($ax).wf_tp.isClosed)
+      let axWfRaw : Q(WfTp $E' [] $axLRaw $axTp) := q(($ax).wf_tp.of_axioms_le $le)
+      let axWf : Q(WfTp $E' [] $axL $axTp) := q($haxL ▸ $axWfRaw)
+      let E'' : Q(Axioms Name) := q(($E').snoc $axL $axName $axTp $axCl)
+      let Ewf'' : Q(($E'').Wf) := q(($Ewf').snoc $axName $axWf $get_name)
+      E := E''
+      Ewf := Ewf''
+    | none =>
+      let some hcompat ← proveSnocCompat q($E') axName axTp axL
+        | throwError "could not add axiom '{axExpr}' to environment{indentExpr E'}"
+      let le ← checkAxiomsLe q($axE) q($E')
+      let axCl : Q(($axTp).isClosed) := q(($ax).wf_tp.isClosed)
+      let axWfRaw : Q(WfTp $E' [] $axLRaw $axTp) := q(($ax).wf_tp.of_axioms_le $le)
+      let axWf : Q(WfTp $E' [] $axL $axTp) := q($haxL ▸ $axWfRaw)
+      let E'' : Q(Axioms Name) := q(($E').snoc $axL $axName $axTp $axCl)
+      let Ewf'' : Q(($E'').Wf) := q(($Ewf').snoc_of_eq $axName $axWf $hcompat)
+      E := E''
+      Ewf := Ewf''
   return ⟨E, Ewf⟩
 
+private def mkAxNameExpr (base : Name) (uFVars : Array Lean.Expr) : Q(Name) :=
+  uFVars.foldl (fun (acc : Q(Name)) fv =>
+    let u : Q(Nat) := fv
+    q(Lean.Name.mkNum $acc $u)) (toExpr base)
+
 /-- Add an axiom `ci` defined in environment `thyEnv`
-to the Lean environment as a `CheckedAx`. -/
-def addCheckedAx (thyEnv : Environment) (ci : AxiomVal) : MetaM Unit := do
+to the Lean environment as a `CheckedAx` (or a schematic function `(u₁ ... : Nat) → CheckedAx ...`
+when `ci.levelParams` is non-empty). -/
+def addCheckedAx (thyEnv : Environment) (ci : AxiomVal)
+    (baseName : Name := ci.name) : MetaM Unit := do
   let env ← getEnv
-  let (l, T) ← withEnv thyEnv do
-    try translateAsTp ci.type |>.run env
-    catch e =>
-      throwError "failed to translate type{Lean.indentExpr ci.type}\nerror: {e.toMessageData}"
+  let decls := ci.levelParams.toArray.map fun p =>
+    (p, BinderInfo.default, fun (_ : Array Lean.Expr) => pure q(Nat))
+  Meta.withLocalDecls decls fun uFVars => do
+    let levelMap : NameMap Q(Nat) :=
+      (ci.levelParams.zip uFVars.toList).foldl (fun m (p, fv) => m.insert p fv) {}
+    let (l, T) ← withEnv thyEnv do
+      try translateAsTp ci.type |>.run env levelMap
+      catch e =>
+        throwError "failed to translate type{Lean.indentExpr ci.type}\nerror: {e.toMessageData}"
 
-  let ⟨axioms, wf_axioms⟩ ← computeAxioms thyEnv ci.name
-  have name : Q(Name) := toExpr ci.name
-  let .inr _ ← lookupAxiom q($axioms) q($name)
-    | throwError "internal error: axiom '{ci.name}' has already been added, \
-      but elaboration succeeded"
-  TypecheckerM.run do
-  let Twf ← checkTp q($axioms) q($wf_axioms) q([]) q($l) q($T)
-  let ⟨vT, vTeq⟩ ← evalTpId q(show TpEnv Lean.Name from []) q($T)
-  let value : Q(CheckedAx $axioms) := q(
-    { name := $name
-      get_name := ‹_›
-      l := $l
-      tp := $T
-      nfTp := $vT
-      wf_nfTp := $vTeq .nil <| $Twf .nil
+    let ⟨axioms, wf_axioms⟩ ← computeAxioms l T none
+    have name : Q(Name) := mkAxNameExpr baseName uFVars
+    let .inr h_get_name ← lookupAxiom q($axioms) q($name)
+      | throwError "internal error: axiom '{ci.name}' has already been added, \
+        but elaboration succeeded"
+    let value ← TypecheckerM.run do
+      let Twf ← checkTp q($axioms) q($wf_axioms) q([]) q($l) q($T)
+      let ⟨vT, vTeq⟩ ← evalTpId q(show TpEnv Lean.Name from []) q($T)
+      pure (q(
+        { name := $name
+          get_name := $h_get_name
+          l := $l
+          tp := $T
+          nfTp := $vT
+          wf_nfTp := $vTeq .nil <| $Twf .nil
+        }
+      ) : Q(CheckedAx $axioms))
+    let type ← Meta.mkForallFVars uFVars q(CheckedAx $axioms)
+    let val ← Meta.mkLambdaFVars uFVars value
+
+    addDecl <| .defnDecl {
+      name := ci.name
+      levelParams := []
+      type := type
+      value := ShareCommon.shareCommon' val
+      hints := .regular 0
+      safety := .safe
     }
-  )
-
-  -- TODO: `addDeclQ`
-  addDecl <| .defnDecl {
-    name := ci.name
-    levelParams := []
-    type := q(CheckedAx $axioms)
-    value := ShareCommon.shareCommon' value
-    hints := .regular 0 -- TODO: what height?
-    safety := .safe
-  }
 
 /-- Add a definition `ci` defined in environment `thyEnv`
-to the Lean environment as a `CheckedDef`. -/
+to the Lean environment as a `CheckedDef` (or a schematic function
+`(u₁ ... : Nat) → CheckedDef ...` when `ci.levelParams` is non-empty). -/
 def addCheckedDef (thyEnv : Environment) (ci : DefinitionVal) : MetaM Unit := do
   let env ← getEnv
-  let (l, T) ← withEnv thyEnv do
-    try translateAsTp ci.type |>.run env
-    catch e =>
-      throwError "failed to translate type{Lean.indentExpr ci.type}\nerror: {e.toMessageData}"
-  let (k, t) ← withEnv thyEnv do
-    try translateAsTm ci.value |>.run env
-    catch e =>
-      throwError "failed to translate term{Lean.indentExpr ci.value}\nerror: {e.toMessageData}"
-  if l != k then throwError "internal error: inferred level mismatch"
+  let decls := ci.levelParams.toArray.map fun p =>
+    (p, BinderInfo.default, fun (_ : Array Lean.Expr) => pure q(Nat))
+  Meta.withLocalDecls decls fun uFVars => do
+    let levelMap : NameMap Q(Nat) :=
+      (ci.levelParams.zip uFVars.toList).foldl (fun m (p, fv) => m.insert p fv) {}
+    let (l, T) ← withEnv thyEnv do
+      try translateAsTp ci.type |>.run env levelMap
+      catch e =>
+        throwError "failed to translate type{Lean.indentExpr ci.type}\nerror: {e.toMessageData}"
+    let (k, t) ← withEnv thyEnv do
+      try translateAsTm ci.value |>.run env levelMap
+      catch e =>
+        throwError "failed to translate term{Lean.indentExpr ci.value}\nerror: {e.toMessageData}"
+    let _ ← equateNat l k
 
-  let ⟨axioms, wf_axioms⟩ ← computeAxioms thyEnv ci.name
-  TypecheckerM.run do
-  let Twf ← checkTp q($axioms) q($wf_axioms) q([]) q($l) q($T)
-  let ⟨vT, vTeq⟩ ← evalTpId q(show TpEnv Lean.Name from []) q($T)
-  let twf ← checkTm q($axioms) q($wf_axioms) q([]) q($l) q($vT) q($t)
-  let value : Q(CheckedDef $axioms) := q(
-    { l := $l
-      tp := $T
-      nfTp := $vT
-      wf_nfTp := $vTeq .nil <| $Twf .nil
-      val := $t
-      wf_val := $twf .nil <| $vTeq .nil <| $Twf .nil
+    let ⟨axioms, wf_axioms⟩ ← computeAxioms l T (some t)
+    let value ← TypecheckerM.run do
+      let Twf ← checkTp q($axioms) q($wf_axioms) q([]) q($l) q($T)
+      let ⟨vT, vTeq⟩ ← evalTpId q(show TpEnv Lean.Name from []) q($T)
+      let twf ← checkTm q($axioms) q($wf_axioms) q([]) q($l) q($vT) q($t)
+      pure (q(
+        { l := $l
+          tp := $T
+          nfTp := $vT
+          wf_nfTp := $vTeq .nil <| $Twf .nil
+          val := $t
+          wf_val := $twf .nil <| $vTeq .nil <| $Twf .nil
+        }
+      ) : Q(CheckedDef $axioms))
+    let type ← Meta.mkForallFVars uFVars q(CheckedDef $axioms)
+    let val ← Meta.mkLambdaFVars uFVars value
+
+    addDecl <| .defnDecl {
+      name := ci.name
+      levelParams := []
+      type := type
+      /- The kernel does not max-share terms before checking them,
+      and our tactics are currently bad at producing highly shared terms.
+      Maximal sharing improves checking time asymptotically on some benchmarks (`bench.samplers.id`)
+      and by a constant factor on others (`bench.samplers.fn`). -/
+      value := ShareCommon.shareCommon' val
+      hints := .regular 0
+      safety := .safe
     }
-  )
-
-  addDecl <| .defnDecl {
-    name := ci.name
-    levelParams := []
-    type := q(CheckedDef $axioms)
-    /- The kernel does not max-share terms before checking them,
-    and our tactics are currently bad at producing highly shared terms.
-    Maximal sharing improves checking time asymptotically on some benchmarks (`bench.samplers.id`)
-    and by a constant factor on others (`bench.samplers.fn`). -/
-    value := ShareCommon.shareCommon' value
-    hints := .regular 0 -- TODO: what height?
-    safety := .safe
-  }
 
 def elabAxiom (thyNm : Name) (stx : Syntax) : CommandElabM Unit := do
   let thyData ← getTheoryData thyNm
@@ -192,24 +415,18 @@ elab "declare_theory " thy:ident : command => do
       | _ => throwError "unhandled command:{indentD cmd}"
   )
 
--- Reflect definitions from the prelude as `Checked*`.
+-- Reflect universe-polymorphic definitions and axioms from the prelude as `Checked*` schemas.
 run_meta do
   let thyData ← mkInitTheoryData default default
-  let addAx (nm : Name) := do
+  let addAx (nm : Name) (baseName : Name := nm) := do
     let .axiomInfo i ← withEnv thyData.env <| getConstInfo nm | throwError "internal error"
-    addCheckedAx thyData.env i
+    addCheckedAx thyData.env i baseName
   let addDef (nm : Name) := do
     let .defnInfo i ← withEnv thyData.env <| getConstInfo nm | throwError "internal error"
     addCheckedDef thyData.env i
-  -- TODO: fold
-  addDef `Identity.rfl₀
-  addDef `Identity.rfl₁
-  addDef `Identity.symm₀
-  addDef `Identity.symm₁
-  addDef `Identity.trans₀
-  addDef `Identity.trans₁
-  addAx `sorryAx₀
-  addAx `sorryAx₁
-  addAx `sorryAx₂
+  addDef `Identity.rfl
+  addDef `Identity.symm
+  addDef `Identity.trans
+  addAx `SynthLean.sorryAx `sorryAx
 
 end SynthLean
